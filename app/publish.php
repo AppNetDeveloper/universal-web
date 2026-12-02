@@ -129,6 +129,7 @@ function publish_render(SiteService $svc, string $path): array
     $_GET = [];
     Out::$capture = true;
     Out::reset();
+    $GLOBALS['uw_blog_todo'] = true; // la web estática no tiene ?p=: el blog sale entero en una página
     ob_start();
     try {
         $p = parse_url($path, PHP_URL_PATH);
@@ -140,6 +141,7 @@ function publish_render(SiteService $svc, string $path): array
         throw $ex;
     } finally {
         Out::$capture = false;
+        $GLOBALS['uw_blog_todo'] = false;
         [$_SERVER, $_GET] = $saved;
     }
 }

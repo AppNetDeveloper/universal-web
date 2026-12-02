@@ -204,6 +204,7 @@ a.media-card:hover { transform: translate(-3px, -3px); box-shadow: 8px 8px 0 var
 /* Resto */
 .pagination a { border: 3px solid var(--ink); color: var(--ink); background: #fff; font-weight: 800; border-radius: 999px; }
 .pagination a:hover { background: var(--accent-2); }
+.pagination-current { border: 3px solid var(--ink); font-weight: 800; border-radius: 999px; }
 .notice { border: 2px solid var(--ink); }
 
 /* Pie */

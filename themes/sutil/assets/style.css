@@ -243,7 +243,7 @@ a.feature:hover { border-color: var(--gold); }
 .tag { background: none; border: 1px solid var(--gold); color: var(--accent-text); }
 .prose blockquote { border-left: 0; border-radius: 28px; background: var(--surface); font-family: var(--font-head); font-style: italic; font-size: 1.2rem; padding: 14px 26px; }
 .prose img { border-radius: 24px; }
-.pagination a { border-radius: 999px; }
+.pagination a, .pagination-current { border-radius: 999px; }
 
 /* Pie nude con el nombre en cursiva grande */
 .site-footer { background: var(--surface); border: 0; margin-top: clamp(40px, 7vw, 96px); border-radius: 56px 56px 0 0; padding-top: clamp(40px, 6vw, 72px); }

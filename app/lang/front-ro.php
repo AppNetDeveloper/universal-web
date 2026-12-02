@@ -10,7 +10,7 @@ return [
     'Etiqueta' => 'Etichetă', '¡Gracias! Hemos recibido tu mensaje.' => 'Mulțumim! Am primit mesajul tău.',
     'He leído y acepto la' => 'Am citit și accept', 'Idioma' => 'Limbă', 'Inicio' => 'Acasă',
     'Lo sentimos, la página que buscas no existe o ha cambiado de sitio.' => 'Ne pare rău, pagina pe care o cauți nu există sau a fost mutată.',
-    'Mensaje' => 'Mesaj', 'Navegación' => 'Navigare', 'Nombre' => 'Nume', 'Paginación' => 'Paginare', 'Página {n} de {total}' => 'Pagina {n} din {total}',
+    'Mensaje' => 'Mesaj', 'Navegación' => 'Navigare', 'Nombre' => 'Nume', 'Paginación' => 'Paginare', 'Página {n}' => 'Pagina {n}', 'Página {n} de {total}' => 'Pagina {n} din {total}',
     'Página no encontrada' => 'Pagina nu a fost găsită', 'Pie de página' => 'Subsol', 'política de privacidad' => 'politica de confidențialitate', 'Principal' => 'Principal',
     'Saber más' => 'Află mai multe', 'Saltar al contenido' => 'Sari la conținut', 'Síguenos' => 'Urmărește-ne', 'Siguiente' => 'Înainte', 'Teléfono' => 'Telefon',
     'Todavía no hay entradas.' => 'Încă nu există articole.', 'Ver todas' => 'Vezi toate', 'Ver todo el blog' => 'Vezi tot blogul',

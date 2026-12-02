@@ -278,6 +278,12 @@ La lista de entradas tiene pestañas **Todas / Publicadas / Borradores** y una i
 
 Para que las últimas entradas salgan en tu portada, añade el bloque **Últimas entradas**.
 
+El listado `tu-dominio.com/blog` enseña **9 entradas por página**; cámbialo en **Ajustes → Blog → Entradas por página**
+(de 1 a 60). Las páginas siguientes son `/blog?p=2`, `/blog?p=3`…, con los números enlazados y su propia dirección
+canónica. Una página que no existe (`/blog?p=40` con 4 páginas) responde **404**, y los enlaces de WordPress
+`/blog?paged=2` redirigen con un 301 a `/blog?p=2`. La imagen de portada usa como texto alternativo el que tenga en
+**Medios**; si allí no tiene, el título de la entrada.
+
 ---
 
 ## 5. Imágenes y archivos (Medios)

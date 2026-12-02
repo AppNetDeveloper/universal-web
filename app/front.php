@@ -422,16 +422,28 @@ function front_handle(SiteService $svc, string $path, string $method): void
     if ($hit['kind'] === 'blog') {
         if ($canonical($svc->blogPath())) return;
         $tag = isset($_GET['tag']) ? (string) $_GET['tag'] : null;
-        $per = Out::$capture ? 1000 : 9;
+        // ?paged=N es el parámetro de WordPress: enlaces de una web migrada. 301 a la dirección de verdad (?p=N).
+        if (isset($_GET['paged'])) {
+            out_header('Location: ' . blog_page_url($svc, $tag, max(1, (int) $_GET['paged'])), true, 301);
+            return;
+        }
+        // La exportación estática y la revisión del sitio pintan el blog entero en una sola página.
+        $per = !empty($GLOBALS['uw_blog_todo']) ? 1000 : blog_per_page($svc);
         $page = max(1, (int) ($_GET['p'] ?? 1));
         $o = ['public' => true, 'tag' => $tag];
         $total = $svc->countPosts($o);
+        $pages = (int) ceil($total / $per);
+        // Una página que no existe es un 404 de verdad (antes: 200 vacío con «Página 5 de 4»). La 1 siempre existe.
+        if ($page > max(1, $pages)) { not_found($svc); return; }
         $posts = $svc->posts($o + ['limit' => $per, 'offset' => ($page - 1) * $per]);
         $alts = [];
-        foreach ($svc->liveLangs() as $l) if ($l === $svc->defaultLang() || $svc->countPosts(['public' => true, 'lang' => $l]) > 0) $alts[$l] = $svc->blogPath($l);
-        render_view($svc, 'blog.php', ['posts' => $posts, 'tag' => $tag, 'page' => $page, 'pages' => (int) ceil($total / $per)], [
-            'title' => $tag ? "Blog: $tag" : 'Blog', 'path' => $svc->blogPath(), 'description' => $svc->settings()['seo']['description'],
-            'alternates' => $tag ? null : $alts, 'md' => $svc->mdPath('blog', ''), 'webpage' => 'CollectionPage',
+        if ($page === 1) foreach ($svc->liveLangs() as $l) if ($l === $svc->defaultLang() || $svc->countPosts(['public' => true, 'lang' => $l]) > 0) $alts[$l] = $svc->blogPath($l);
+        $title = $tag ? "Blog: $tag" : 'Blog';
+        render_view($svc, 'blog.php', ['posts' => $posts, 'tag' => $tag, 'page' => $page, 'pages' => $pages], [
+            'title' => $page > 1 ? $title . ' · ' . __('Página {n}', ['n' => $page]) : $title,
+            // Cada página con su canonical: la 2 no es «la misma» que la 1 (las etiquetas siguen apuntando a /blog).
+            'path' => $tag ? $svc->blogPath() : blog_page_url($svc, null, $page), 'description' => $svc->settings()['seo']['description'],
+            'alternates' => $tag || $page > 1 ? null : $alts, 'md' => $svc->mdPath('blog', ''), 'webpage' => 'CollectionPage',
             'breadcrumb' => [[__('Inicio'), $svc->langPath('/')], ['Blog', $svc->blogPath()]],
         ]);
         return;
@@ -484,6 +496,41 @@ function front_handle(SiteService $svc, string $path, string $method): void
         'alternates' => isset($page['id']) ? $alts : null, 'md' => isset($page['id']) ? $svc->mdPath('page', $slug) : null,
         'webpage' => 'WebPage', 'modified' => $page['content_at'] ?? $page['updated_at'] ?? null,
     ]);
+}
+
+/** Entradas por página del listado del blog (ajuste blog_per_page; 9 por defecto). */
+function blog_per_page(SiteService $svc): int
+{
+    $n = (int) ($svc->baseSettings()['blog_per_page'] ?? BLOG_PER_PAGE_DEFAULT);
+    return $n >= BLOG_PER_PAGE_MIN && $n <= BLOG_PER_PAGE_MAX ? $n : BLOG_PER_PAGE_DEFAULT;
+}
+
+/** Dirección de una página del listado del blog, en el estilo de la web (/blog o /blog.html), sin ?p=1. */
+function blog_page_url(SiteService $svc, ?string $tag, int $page): string
+{
+    $qs = http_build_query(array_filter(['tag' => $tag, 'p' => $page > 1 ? $page : null], fn($v) => $v !== null && $v !== ''));
+    return $svc->blogPath() . ($qs !== '' ? "?$qs" : '');
+}
+
+/**
+ * Números que enseña la paginación: la primera, la última, la actual y sus vecinas; null = hueco («…»).
+ * Con 7 páginas o menos, todas.
+ */
+function blog_page_numbers(int $page, int $pages): array
+{
+    if ($pages <= 7) return range(1, $pages);
+    $keep = array_unique([1, $pages, $page - 1, $page, $page + 1]);
+    $keep = array_filter($keep, fn($n) => $n >= 1 && $n <= $pages);
+    sort($keep);
+    $out = [];
+    $prev = 0;
+    foreach ($keep as $n) {
+        if ($n - $prev === 2) $out[] = $n - 1;   // un solo número escondido: mejor enseñarlo que poner «…»
+        elseif ($n - $prev > 2) $out[] = null;
+        $out[] = $n;
+        $prev = $n;
+    }
+    return $out;
 }
 
 function not_found(SiteService $svc): void

@@ -322,6 +322,10 @@ function http_fetch_public(string $url, int $maxBytes, int $redirects = 3, int $
 
 // ---------------------------------------------------------------- sitios
 
+const BLOG_PER_PAGE_DEFAULT = 9;
+const BLOG_PER_PAGE_MIN = 1;
+const BLOG_PER_PAGE_MAX = 60;
+
 function site_defaults(): array
 {
     return [
@@ -333,6 +337,7 @@ function site_defaults(): array
         'ai_crawlers' => 'allow_all',            // allow_all | search_only | block_all
         'ai_markdown' => true,                   // los agentes de IA reciben Markdown en vez de HTML (Google/Bing siempre HTML)
         'indexnow' => true,                      // avisa a Bing/Yandex (IndexNow) de cada página publicada o cambiada
+        'blog_per_page' => BLOG_PER_PAGE_DEFAULT, // entradas por página en el listado del blog (/blog?p=2…)
         'url_style' => 'clean',                  // clean = /servicios, /blog/x · html = /servicios.html, /blog/x.html, /blog.html (migrar webs estáticas)
         'same_as' => [],                         // perfiles que confirman la identidad (Wikipedia, Wikidata, LinkedIn…) para el JSON-LD (sameAs)
         'locales' => [],                         // og:locale por idioma si no vale el de fábrica: {"en": "en_US", "pt": "pt_BR"}
@@ -1049,6 +1054,13 @@ final class SiteService
         if (array_key_exists('cookies', $patch)) $s['cookies'] = cookies_merge((array) $s['cookies'], $patch['cookies']);
         if (array_key_exists('ai_markdown', $patch)) $s['ai_markdown'] = filter_var($patch['ai_markdown'], FILTER_VALIDATE_BOOLEAN);
         if (array_key_exists('indexnow', $patch)) $s['indexnow'] = filter_var($patch['indexnow'], FILTER_VALIDATE_BOOLEAN);
+        if (array_key_exists('blog_per_page', $patch)) {
+            $n = filter_var($patch['blog_per_page'], FILTER_VALIDATE_INT);
+            if ($n === false || $n < BLOG_PER_PAGE_MIN || $n > BLOG_PER_PAGE_MAX) {
+                throw new UwError('blog_per_page debe ser un número entero de 1 a 60 (entradas por página del blog; por defecto 9)');
+            }
+            $s['blog_per_page'] = $n;
+        }
         if (array_key_exists('url_style', $patch)) {
             if (!in_array($patch['url_style'], ['clean', 'html'], true)) throw new UwError("url_style debe ser 'clean' (/servicios) o 'html' (/servicios.html)");
             $s['url_style'] = $patch['url_style'];

@@ -286,7 +286,8 @@ a.media-card:hover .card-body h3 { text-decoration: underline; text-decoration-c
 .post-card img { border-radius: 0; aspect-ratio: 4 / 3; }
 .post-card .card-body { padding-inline: 0; }
 .tag { background: none; border: 1px solid var(--text); color: var(--text); padding: 4px 12px; font-weight: 600; }
-.pagination a { border-radius: 0; border-color: var(--text); }
+.pagination a, .pagination-current { border-radius: 0; }
+.pagination a { border-color: var(--text); }
 .pagination a:hover { background: var(--text); color: var(--bg); }
 .prose blockquote { border-left: 3px solid var(--accent); background: none; border-radius: 0; color: var(--text); font-size: 1.15em; }
 .prose code { background: var(--bg-soft); border-color: var(--hair); }

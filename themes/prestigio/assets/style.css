@@ -191,6 +191,7 @@ a.media-card:hover .media-card-img img { transform: scale(1.04); }
 .prose hr { border-top-color: var(--accent-2); width: 80px; margin-inline: auto; }
 .prose th, .prose td { border-color: var(--border); }
 .article-head h1 { font-weight: 300; }
+.pagination-current { border-radius: 0; }
 .pagination a { border-radius: 0; text-transform: uppercase; letter-spacing: .14em; font-size: .75rem; }
 
 /* Horario */

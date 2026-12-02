@@ -301,7 +301,8 @@ a.media-card:hover { transform: none; }
 .tag { border-radius: 0; background: transparent; border: 1px solid var(--rule); color: var(--text); font-size: .74rem; letter-spacing: .06em; }
 .article-cover, .prose img, .figure img, .gallery img, .video-embed, .media-video, .audio-card, .listen { border-radius: 0; box-shadow: none; }
 .article-head h1 { font-size: clamp(2.1rem, 4.6vw, 3.4rem); }
-.pagination a { border-radius: 0; border-color: var(--text); }
+.pagination a, .pagination-current { border-radius: 0; }
+.pagination a { border-color: var(--text); }
 .prose blockquote { border-left: 3px solid var(--rule-accent); background: transparent; border-radius: 0; font-family: var(--font-head); font-size: 1.15rem; color: var(--text); padding: 2px 0 2px 22px; }
 .prose h2, .prose h3 { font-weight: 400; }
 .prose code { border-radius: 0; }

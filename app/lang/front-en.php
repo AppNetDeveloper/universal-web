@@ -10,7 +10,7 @@ return [
     'Etiqueta' => 'Tag', '¡Gracias! Hemos recibido tu mensaje.' => 'Thank you! We have received your message.',
     'He leído y acepto la' => 'I have read and accept the', 'Idioma' => 'Language', 'Inicio' => 'Home',
     'Lo sentimos, la página que buscas no existe o ha cambiado de sitio.' => 'Sorry, the page you are looking for does not exist or has moved.',
-    'Mensaje' => 'Message', 'Navegación' => 'Navigation', 'Nombre' => 'Name', 'Paginación' => 'Pagination', 'Página {n} de {total}' => 'Page {n} of {total}',
+    'Mensaje' => 'Message', 'Navegación' => 'Navigation', 'Nombre' => 'Name', 'Paginación' => 'Pagination', 'Página {n}' => 'Page {n}', 'Página {n} de {total}' => 'Page {n} of {total}',
     'Página no encontrada' => 'Page not found', 'Pie de página' => 'Footer', 'política de privacidad' => 'privacy policy', 'Principal' => 'Main',
     'Saber más' => 'Learn more', 'Saltar al contenido' => 'Skip to content', 'Síguenos' => 'Follow us', 'Siguiente' => 'Next', 'Teléfono' => 'Phone',
     'Todavía no hay entradas.' => 'No posts yet.', 'Ver todas' => 'See all', 'Ver todo el blog' => 'See the whole blog',

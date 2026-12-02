@@ -1899,4 +1899,7 @@ return [
     'mudanzas' => 'removals',
     'transporte frigorífico' => 'refrigerated transport',
     'paquetería' => 'parcel delivery',
+    'Entradas por página' => 'Posts per page',
+    'De 1 a 60. Las siguientes páginas del listado son /blog?p=2, /blog?p=3…' => '1 to 60. The following pages of the list are /blog?p=2, /blog?p=3…',
+    'blog_per_page debe ser un número entero de 1 a 60 (entradas por página del blog; por defecto 9)' => 'blog_per_page must be a whole number from 1 to 60 (posts per page of the blog; 9 by default)',
 ];

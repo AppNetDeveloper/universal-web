@@ -30,7 +30,7 @@ return [
     'Navegación' => 'Navigazione',
     'Nombre' => 'Nome',
     'Paginación' => 'Paginazione',
-    'Página {n} de {total}' => 'Pagina {n} di {total}',
+    'Página {n}' => 'Pagina {n}', 'Página {n} de {total}' => 'Pagina {n} di {total}',
     'Página no encontrada' => 'Pagina non trovata',
     'Pie de página' => 'Piè di pagina',
     'política de privacidad' => 'informativa sulla privacy',

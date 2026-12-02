@@ -218,6 +218,7 @@ function site_check_render(SiteService $svc, string $path): array
     $_COOKIE = [];
     Out::$capture = true;
     Out::reset();
+    $GLOBALS['uw_blog_todo'] = true; // revisa los enlaces de todas las entradas desde /blog
     ob_start();
     try {
         front_handle(new SiteService($svc->site), (string) parse_url($path, PHP_URL_PATH), 'GET');
@@ -227,6 +228,7 @@ function site_check_render(SiteService $svc, string $path): array
         throw $e;
     } finally {
         Out::$capture = false;
+        $GLOBALS['uw_blog_todo'] = false;
         [$_SERVER, $_GET, $_COOKIE] = $saved;
     }
 }

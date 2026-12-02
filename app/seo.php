@@ -53,14 +53,26 @@ function seo_alt_from_filename(string $url): string
     return mb_strtoupper(mb_substr($n, 0, 1)) . mb_substr($n, 1);
 }
 
+/** Fila de la biblioteca de medios de una URL /media/… de esta web (alt y título), o null si no es de la biblioteca. */
+function seo_media_row(SiteService $svc, string $url): ?array
+{
+    if ($url === '' || !preg_match('#^/media/(.+)$#', (string) parse_url($url, PHP_URL_PATH), $m)) return null;
+    return row('SELECT alt, title FROM media WHERE site_id = ? AND path = ?', [$svc->id(), $m[1]]) ?: null;
+}
+
+/** Texto alternativo guardado en la biblioteca de medios para esa imagen ('' si no lo tiene o no es de la biblioteca). */
+function seo_media_alt(SiteService $svc, string $url): string
+{
+    return trim((string) (seo_media_row($svc, $url)['alt'] ?? ''));
+}
+
 /** Mejor texto alternativo disponible sin inventar: biblioteca de medios → contexto del bloque → nombre del archivo. */
 function seo_alt_for(SiteService $svc, string $url, string $context = ''): string
 {
     if ($url === '') return '';
-    if (preg_match('#^/media/(.+)$#', (string) parse_url($url, PHP_URL_PATH), $m)) {
-        $row = row('SELECT alt, title FROM media WHERE site_id = ? AND path = ?', [$svc->id(), $m[1]]);
-        if ($row && trim((string) $row['alt']) !== '') return trim((string) $row['alt']);
-        if ($row && trim((string) $row['title']) !== '') return trim((string) $row['title']);
+    if ($row = seo_media_row($svc, $url)) {
+        if (trim((string) $row['alt']) !== '') return trim((string) $row['alt']);
+        if (trim((string) $row['title']) !== '') return trim((string) $row['title']);
     }
     if (trim($context) !== '') return mb_substr(trim(strip_tags($context)), 0, 120);
     return seo_alt_from_filename($url);

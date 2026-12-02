@@ -12,7 +12,7 @@ $date = $post['published_at'] ? date('d/m/Y', strtotime((string) $post['publishe
     </p>
     <?php if ($post['tags']): ?><p class="tags"><?php foreach ($post['tags'] as $t): ?><a class="tag" href="<?= e($svc->langPath('/blog')) ?>?tag=<?= e(rawurlencode($t)) ?>">#<?= e($t) ?></a><?php endforeach; ?></p><?php endif; ?>
   </header>
-  <?php if ($post['cover_image']): ?><img class="article-cover"<?= img_attrs($post['cover_image'], '(max-width: 900px) 100vw, 800px') ?> alt="<?= e($post['title']) ?>" decoding="async"><?php endif; ?>
+  <?php if ($post['cover_image']): ?><img class="article-cover"<?= img_attrs($post['cover_image'], '(max-width: 900px) 100vw, 800px') ?> alt="<?= e(seo_media_alt($svc, (string) $post['cover_image']) ?: $post['title']) ?>" decoding="async"><?php endif; ?>
   <?php if (($post['audio'] ?? '') !== ''): $listen = ['src' => $post['audio'], 'title' => __('Escuchar este artículo')]; include theme_file($site['theme'], 'blocks/_listen.php'); endif; ?>
   <div class="prose"><?= md($post['content']) ?></div>
 </article>

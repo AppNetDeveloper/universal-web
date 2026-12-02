@@ -286,7 +286,7 @@ a.feature:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--bord
 .card-body h3 a { color: var(--text); }
 .article-cover { border-radius: 4px; border: 0; }
 .tag { border-radius: 2px; background: color-mix(in srgb, var(--accent) 13%, transparent); font-family: var(--font-head); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; font-size: .95rem; }
-.pagination a { border-radius: 4px; }
+.pagination a, .pagination-current { border-radius: 4px; }
 .prose blockquote { border-radius: 0 4px 4px 0; border-left-width: 6px; }
 .prose img, .prose pre, .prose code { border-radius: 4px; }
 .faq details > summary { border-radius: 4px; }

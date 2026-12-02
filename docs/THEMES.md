@@ -133,7 +133,11 @@ Solo en `layout.php`:
 | `$content` | HTML de la página ya renderizada |
 
 En `page.php`: `$page` (`title`, `slug`, `blocks`, `seo`, `lang`…). En `post.php`: `$post` (`title`, `content` en
-Markdown, `excerpt`, `cover_image`, `tags`, `author`, `published_at`…). En `blog.php`: `$posts`, `$page`, `$pages`, `$tag`.
+Markdown, `excerpt`, `cover_image`, `tags`, `author`, `published_at`…). En `blog.php`: `$posts`, `$page`, `$pages`, `$tag`; para la paginación, `blog_page_url($svc, $tag, $n)` (dirección
+de la página `$n` en el estilo de la web, sin `?p=1`) y `blog_page_numbers($page, $pages)` (números a enseñar; `null` =
+hueco «…»). Clases del tema por defecto: `.pagination`, `.pagination-current` (la actual, con `aria-current="page"`) y
+`.pagination-gap`. La imagen de portada de `post.php` lleva de alt `seo_media_alt($svc, $post['cover_image'])` o, si
+la biblioteca no tiene alt, el título.
 En cada bloque (`blocks/x.php`): `$d` con los campos del bloque, ya validados.
 
 ### Funciones útiles

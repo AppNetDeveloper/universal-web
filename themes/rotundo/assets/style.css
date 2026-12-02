@@ -248,6 +248,7 @@ a.media-card:hover, .post-card:hover { transform: translate(-2px, -2px); box-sha
 .notice { background: var(--yellow); color: #141414; border: 2px solid #141414; }
 .pagination a { border: var(--bw) solid var(--line); border-radius: 10px; background: var(--card); color: var(--text); font-weight: 700; box-shadow: 3px 3px 0 var(--sh); }
 .pagination a:hover { background: var(--yellow); color: #141414; }
+.pagination-current { border: var(--bw) solid var(--line); font-weight: 700; box-shadow: 3px 3px 0 var(--sh); }
 
 /* Horario destacado */
 .hours-card { padding: clamp(22px, 4vw, 36px); background: var(--mint); color: #141414; box-shadow: var(--hard-lg); transform: rotate(-.6deg); }

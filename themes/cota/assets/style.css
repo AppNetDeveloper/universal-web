@@ -258,7 +258,8 @@ a.feature:hover { transform: none; background: var(--bg-soft); }
 .post-card:hover { border-color: var(--blue); }
 .post-card img { border-radius: 0; }
 .tag { border-radius: 0; background: none; border: 1px solid var(--blue); color: var(--blue); font-family: var(--mono); font-size: .76rem; }
-.pagination a { border-radius: 0; border-color: var(--rule); }
+.pagination a, .pagination-current { border-radius: 0; }
+.pagination a { border-color: var(--rule); }
 .notice { border-radius: 0; }
 
 /* Pie: azul de plano */

@@ -1898,4 +1898,7 @@ return [
     'mudanzas' => 'mutări',
     'transporte frigorífico' => 'transport frigorific',
     'paquetería' => 'livrare de colete',
+    'Entradas por página' => 'Articole pe pagină',
+    'De 1 a 60. Las siguientes páginas del listado son /blog?p=2, /blog?p=3…' => 'Între 1 și 60. Următoarele pagini ale listei sunt /blog?p=2, /blog?p=3…',
+    'blog_per_page debe ser un número entero de 1 a 60 (entradas por página del blog; por defecto 9)' => 'blog_per_page trebuie să fie un număr întreg de la 1 la 60 (articole pe pagină în blog; implicit 9)',
 ];

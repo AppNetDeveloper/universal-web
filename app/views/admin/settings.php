@@ -47,6 +47,12 @@ $soc = ['instagram' => 'Instagram', 'facebook' => 'Facebook', 'x' => 'X (Twitter
     <p class="hint"><?= te('Elige .html si vienes de una web estática y quieres conservar sus direcciones. Al cambiar de estilo, las direcciones antiguas redirigen solas (301) a las nuevas. Cada página puede además tener su dirección fija.') ?></p>
   </section>
 
+  <section class="card" id="blog">
+    <h2><?= te('Blog') ?></h2>
+    <label><?= te('Entradas por página') ?> <span class="hint"><?= te('De 1 a 60. Las siguientes páginas del listado son /blog?p=2, /blog?p=3…') ?></span>
+      <input type="number" name="blog_per_page" min="1" max="60" step="1" value="<?= (int) ($s['blog_per_page'] ?? BLOG_PER_PAGE_DEFAULT) ?>" style="width:7rem"></label>
+  </section>
+
   <section class="card" id="privada">
     <h2><?= te('Acceso privado (modo demo)') ?> <?= !empty($s['private']['enabled']) ? adm_badge(t('Activo'), 'blue') : '' ?></h2>
     <label class="check"><input type="checkbox" name="private_enabled" value="1" <?= !empty($s['private']['enabled']) ? 'checked' : '' ?>>

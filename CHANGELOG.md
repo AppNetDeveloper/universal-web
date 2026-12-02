@@ -1,5 +1,35 @@
 # Cambios de Universal Web
 
+## [0.5.2] — 2026-12
+
+Paginación del blog y texto alternativo de la portada de las entradas, por el aviso de un cliente.
+
+### Blog
+- **Los números de página son enlaces**: `← Anterior 1 2 3 … 12 Siguiente →`, con la actual marcada (`aria-current`)
+  y, con muchas páginas, la primera, la última y las vecinas de la actual. Antes solo había «Anterior», «Siguiente» y el
+  texto «Página N de M».
+- **Una página que no existe da 404**: `/blog?p=5` con 4 páginas respondía 200 sin entradas y «Página 5 de 4». La 1
+  siempre existe (con el blog vacío sigue diciendo «Todavía no hay entradas»).
+- **Cada página tiene su canonical** (`/blog?p=2`), sin `noindex`, y el título dice la página («Blog · Página 2»). Antes
+  todas apuntaban a `/blog`. Las de una etiqueta (`/blog?tag=x`) siguen apuntando a `/blog`. Solo la página 1 lleva las
+  alternativas hreflang.
+- **`?paged=N` (WordPress) redirige con un 301 a `?p=N`**, para los enlaces de una web migrada; conserva la etiqueta.
+- **Entradas por página configurables**: Ajustes → Blog, o `site_update` con `blog_per_page` (1 a 60; 9 por defecto).
+- Los enlaces de la paginación van directos a la dirección de la web (`/blog.html?p=2` con direcciones .html), sin saltos 301.
+- La exportación estática y la revisión del sitio siguen pintando el blog entero en una página.
+- Temas: `.pagination-current` y `.pagination-gap` en el tema por defecto; Cota, Lienzo, Prestigio, Rotundo, Sobrio,
+  Sutil, Trayecto y Vibrante dan a la página actual la misma forma que a sus botones.
+
+### Imagen de portada
+- El alt de la portada de una entrada es el que tiene la imagen en **Medios**; si allí no tiene, el título (antes,
+  siempre el título). Nueva función `seo_media_alt()`.
+
+### Pruebas
+- `tests/blog_pagination.php` (números, 404, canonical, `paged`, ajuste, .html, idioma con prefijo, exportación
+  estática, alt).
+- `tests/update_flow.php`: limpia la caché de `stat` de PHP tras cada proceso externo. Leía un `maintenance.json` ya
+  borrado por la fase 2 y fallaba en «0.4.1: fase 2 en un proceso nuevo» (también en la 0.5.1).
+
 ## [0.5.1] — 2026-11
 
 Los diez temas de la 0.4.0 se ponen al nivel de los diez de la 0.5.0: textos de ejemplo, contraste con cualquier color de

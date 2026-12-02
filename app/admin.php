@@ -756,6 +756,7 @@ function adm_settings_save(array $c): void
         'ai_markdown' => !empty($_POST['ai_markdown']),
         'indexnow' => !empty($_POST['indexnow']),
         'url_style' => $g('url_style') === 'html' ? 'html' : 'clean',
+        'blog_per_page' => trim($g('blog_per_page')) === '' ? BLOG_PER_PAGE_DEFAULT : trim($g('blog_per_page')),
         'same_as' => $g('same_as'),
         'utility_menu' => array_map(fn($l) => array_combine(['label', 'url'], array_map('trim', array_pad(explode('|', $l, 2), 2, ''))),
             array_filter(array_map('trim', explode("\n", $g('utility_menu'))))),
