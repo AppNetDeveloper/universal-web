@@ -24,7 +24,7 @@ function ok(string $name, bool $cond, string $info = ''): void
     printf("%s %-62s %s\n", $cond ? 'ok  ' : 'FAIL', $name, $cond ? '' : mb_substr($info, 0, 400));
 }
 /** Pide una ruta del front como un visitante, con su query: [status, body, cabeceras]. */
-function render(SiteService $svc, string $uri): array
+function render(SiteService $svc, string $uri, bool $api = false): array
 {
     $saved = [$_SERVER, $_GET, $_COOKIE];
     $_SERVER = ['REQUEST_URI' => $uri, 'HTTP_HOST' => 'prueba.test', 'REQUEST_METHOD' => 'GET', 'QUERY_STRING' => (string) parse_url($uri, PHP_URL_QUERY)] + $_SERVER;
@@ -35,7 +35,8 @@ function render(SiteService $svc, string $uri): array
     Out::reset();
     ob_start();
     try {
-        front_handle(new SiteService(site_by_id($svc->id())), (string) parse_url($uri, PHP_URL_PATH), 'GET');
+        $fn = $api ? 'api_handle' : 'front_handle';
+        $fn(new SiteService(site_by_id($svc->id())), (string) parse_url($uri, PHP_URL_PATH), 'GET');
         return [Out::$status, (string) ob_get_clean(), Out::$headers];
     } finally {
         Out::$capture = false;
@@ -92,6 +93,12 @@ ok('?tag=…&paged=2 conserva la etiqueta', $st === 301 && ($h['location'] ?? ''
 ok('etiqueta: 200 con 3 entradas y sin paginación', $st === 200 && cards($html) === 3 && !str_contains($html, 'class="pagination"'));
 ok('etiqueta: página 2 no existe (404)', render($svc, '/blog?tag=solar&p=2')[0] === 404);
 
+ok('etiqueta que no existe: 404 (no una página vacía)', render($svc, '/blog?tag=no-existe')[0] === 404);
+[$st, $html] = render($svc, '/blog?tag[]=solar');
+ok('?tag[]= (array) no se cuela: el blog normal', $st === 200 && cards($html) === 9 && !str_contains($html, 'Array'), "status $st");
+[$st, $body] = render($svc, '/api/posts.json?tag[]=solar', true);
+ok('API: ?tag[]= (array) no rompe', $st === 200 && (json_decode($body, true)['total'] ?? null) === 20, "status $st " . mb_substr($body, 0, 200));
+
 // ---------------------------------------------------------------- entradas por página
 $svc->updateSettings(['blog_per_page' => 6]);
 [$st, $html] = render($svc, '/blog');
@@ -139,6 +146,21 @@ ok('página 2 sin <link hreflang> (solo la 1 tiene equivalentes)', !str_contains
 // ---------------------------------------------------------------- exportación estática: todo el blog en una página
 $all = publish_render(new SiteService(site_by_id($site['id'])), '/blog');
 ok('estático: /blog con las 20 entradas y sin paginación', cards($all['body']) === 20 && !str_contains($all['body'], 'class="pagination"'), (string) cards($all['body']));
+
+// ---------------------------------------------------------------- más de 100 entradas: nada se queda fuera
+for ($i = 21; $i <= 130; $i++) $svc->savePost(['slug' => "entrada-$i", 'title' => "Entrada $i", 'status' => 'published', 'content' => "Texto $i."]);
+$svc2 = new SiteService(site_by_id($site['id']));
+ok('allPosts: las 130 (posts() no pasa de 100)', count($svc2->allPosts(['public' => true])) === 130 && count($svc2->posts(['public' => true, 'limit' => 500])) === 100);
+$all = publish_render($svc2, '/blog');
+ok('estático: /blog con las 130 entradas', cards($all['body']) === 130 && !str_contains($all['body'], 'class="pagination"'), (string) cards($all['body']));
+[, $md] = render($svc, '/md/blog.md');
+ok('/md/blog.md lista las 130', substr_count($md, '- [Entrada ') === 130, (string) substr_count($md, '- [Entrada '));
+[, $full] = render($svc, '/llms-full.txt');
+ok('llms-full.txt incluye la más antigua', str_contains($full, '# Entrada 1' . "\n"));
+ok('auditoría SEO revisa entradas más allá de la 100', (function () use ($svc2) {
+    foreach ($svc2->seoAudit()['issues'] ?? [] as $it) if (($it['where'] ?? '') === 'Entrada /blog/entrada-1') return true;
+    return false;
+})());
 
 // ---------------------------------------------------------------- alt de la imagen destacada
 insert('media', ['site_id' => $site['id'], 'path' => 'web-prueba/2026/12/placa-solar-abc123.webp', 'original_name' => 'placa.webp', 'mime' => 'image/webp',

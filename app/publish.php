@@ -202,7 +202,7 @@ function publish_build(SiteService $svc): array
         $paths = [$svc->langPath('/') => ['page', 'index']];
         foreach ($svc->pages(true) as $p) if ($p['slug'] !== 'index') $paths[$p['public_path']] = ['page', $p['slug']];
         if (cookies_config($svc)['enabled']) $paths[$svc->langPath('/cookies')] ??= ['page', 'cookies'];
-        $posts = $svc->posts(['public' => true, 'limit' => 100]);
+        $posts = $svc->allPosts(['public' => true]);
         if ($posts || $lang === $mainLang) $paths[$svc->blogPath()] = ['blog', ''];
         foreach ($posts as $p) $paths[$p['public_path']] = ['post', $p['slug']];
         foreach ($paths as $path => [$kind, $slug]) {
@@ -236,7 +236,7 @@ function publish_build(SiteService $svc): array
     // Instantánea de la API JSON (para fronts headless que lean de la web pública)
     $api = ['/api/site.json', '/api/schema.json', '/api/pages.json', '/api/posts.json'];
     foreach ($svc->pages(true) as $p) $api[] = "/api/pages/{$p['slug']}.json";
-    foreach ($svc->posts(['public' => true, 'limit' => 100]) as $p) $api[] = "/api/posts/{$p['slug']}.json";
+    foreach ($svc->allPosts(['public' => true]) as $p) $api[] = "/api/posts/{$p['slug']}.json";
     foreach ($api as $path) $put(ltrim($path, '/'), publish_render($svc, $path)['body']);
 
     // Recursos: temas (el corporativo carga también el CSS base), código personalizado y medios de ESTA web

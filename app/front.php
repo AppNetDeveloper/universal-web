@@ -421,21 +421,24 @@ function front_handle(SiteService $svc, string $path, string $method): void
 
     if ($hit['kind'] === 'blog') {
         if ($canonical($svc->blogPath())) return;
-        $tag = isset($_GET['tag']) ? (string) $_GET['tag'] : null;
+        $tag = blog_tag_param();
         // ?paged=N es el parámetro de WordPress: enlaces de una web migrada. 301 a la dirección de verdad (?p=N).
         if (isset($_GET['paged'])) {
             out_header('Location: ' . blog_page_url($svc, $tag, max(1, (int) $_GET['paged'])), true, 301);
             return;
         }
         // La exportación estática y la revisión del sitio pintan el blog entero en una sola página.
-        $per = !empty($GLOBALS['uw_blog_todo']) ? 1000 : blog_per_page($svc);
-        $page = max(1, (int) ($_GET['p'] ?? 1));
+        $todo = !empty($GLOBALS['uw_blog_todo']);
+        $page = $todo ? 1 : max(1, (int) ($_GET['p'] ?? 1));
         $o = ['public' => true, 'tag' => $tag];
         $total = $svc->countPosts($o);
+        $per = $todo ? max(1, $total) : blog_per_page($svc);
         $pages = (int) ceil($total / $per);
         // Una página que no existe es un 404 de verdad (antes: 200 vacío con «Página 5 de 4»). La 1 siempre existe.
         if ($page > max(1, $pages)) { not_found($svc); return; }
-        $posts = $svc->posts($o + ['limit' => $per, 'offset' => ($page - 1) * $per]);
+        // Una etiqueta sin ninguna entrada tampoco es una página (antes: 200 con «Todavía no hay entradas»).
+        if ($tag !== null && $total === 0) { not_found($svc); return; }
+        $posts = $todo ? $svc->allPosts($o) : $svc->posts($o + ['limit' => $per, 'offset' => ($page - 1) * $per]);
         $alts = [];
         if ($page === 1) foreach ($svc->liveLangs() as $l) if ($l === $svc->defaultLang() || $svc->countPosts(['public' => true, 'lang' => $l]) > 0) $alts[$l] = $svc->blogPath($l);
         $title = $tag ? "Blog: $tag" : 'Blog';
@@ -496,6 +499,13 @@ function front_handle(SiteService $svc, string $path, string $method): void
         'alternates' => isset($page['id']) ? $alts : null, 'md' => isset($page['id']) ? $svc->mdPath('page', $slug) : null,
         'webpage' => 'WebPage', 'modified' => $page['content_at'] ?? $page['updated_at'] ?? null,
     ]);
+}
+
+/** ?tag= del listado: texto no vacío o null (un ?tag[]=… no se cuela como «Array»). */
+function blog_tag_param(): ?string
+{
+    $t = $_GET['tag'] ?? null;
+    return is_string($t) && trim($t) !== '' ? trim($t) : null;
 }
 
 /** Entradas por página del listado del blog (ajuste blog_per_page; 9 por defecto). */
@@ -665,7 +675,7 @@ function api_handle(SiteService $svc, string $path, string $method): void
         if (!$p || $p['status'] !== 'published') { json_response(['error' => 'Página no encontrada'], 404); return; }
         json_response(['page' => $pub($p) + ['seo' => $p['seo'], 'blocks' => blocks_with_html($p['blocks'], $svc)]]);
     } elseif ($path === '/api/posts.json') {
-        $o = ['public' => true, 'tag' => $_GET['tag'] ?? null];
+        $o = ['public' => true, 'tag' => blog_tag_param()];
         $limit = max(1, min(100, (int) ($_GET['limit'] ?? 20)));
         $offset = max(0, (int) ($_GET['offset'] ?? 0));
         json_response(['total' => $svc->countPosts($o), 'posts' => array_map(fn($p) => $postOut($p, false), $svc->posts($o + ['limit' => $limit, 'offset' => $offset]))]);

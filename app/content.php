@@ -1290,6 +1290,20 @@ final class SiteService
         return array_map(fn($p) => $this->decodePost($p), $list);
     }
 
+    /**
+     * TODAS las entradas que cumplen $o, leídas en tandas de 100 (posts() no devuelve más de 100 de una vez).
+     * Para lo que tiene que ser completo: exportación estática, llms-full.txt, /md/blog.md, auditoría SEO.
+     */
+    public function allPosts(array $o = []): array
+    {
+        $all = [];
+        for ($offset = 0; ; $offset += 100) {
+            $batch = $this->posts(['limit' => 100, 'offset' => $offset] + $o);
+            array_push($all, ...$batch);
+            if (count($batch) < 100) return $all;
+        }
+    }
+
     public function countPosts(array $o = []): int
     {
         [$where, $params] = $this->postsWhere($o);
@@ -1609,7 +1623,7 @@ final class SiteService
                 $add('notice', "Página /$slug", "Sin versión en «{$missing}» (tradúcela o, si no tiene sentido en ese idioma, configura su redirección con page_languages)");
             }
         }
-        foreach ($this->posts(['public' => true, 'limit' => 100, 'all_langs' => true]) as $p) {
+        foreach ($this->allPosts(['public' => true, 'all_langs' => true]) as $p) {
             $where = 'Entrada ' . $p['public_path'];
             if ($p['seo']['noindex']) continue;
             $title = $p['seo']['title'] ?: $p['title'];

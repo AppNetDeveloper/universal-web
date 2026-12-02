@@ -16,7 +16,14 @@ Paginación del blog y texto alternativo de la portada de las entradas, por el a
 - **`?paged=N` (WordPress) redirige con un 301 a `?p=N`**, para los enlaces de una web migrada; conserva la etiqueta.
 - **Entradas por página configurables**: Ajustes → Blog, o `site_update` con `blog_per_page` (1 a 60; 9 por defecto).
 - Los enlaces de la paginación van directos a la dirección de la web (`/blog.html?p=2` con direcciones .html), sin saltos 301.
+- **Una etiqueta sin entradas da 404** (`/blog?tag=no-existe` respondía 200 con «Todavía no hay entradas»). Un
+  `?tag[]=…` ya no se cuela como el texto «Array», tampoco en `/api/posts.json`.
 - La exportación estática y la revisión del sitio siguen pintando el blog entero en una página.
+
+### Blogs de más de 100 entradas
+- La **exportación estática** solo generaba las 100 entradas más recientes: las más antiguas no tenían archivo y sus
+  enlaces daban 404 en la web publicada. Tampoco salían en `/blog`, `llms-full.txt`, `/md/blog.md`, la instantánea de la
+  API ni la auditoría SEO. Ahora se leen todas (`allPosts()`, en tandas de 100).
 - Temas: `.pagination-current` y `.pagination-gap` en el tema por defecto; Cota, Lienzo, Prestigio, Rotundo, Sobrio,
   Sutil, Trayecto y Vibrante dan a la página actual la misma forma que a sus botones.
 
@@ -25,8 +32,8 @@ Paginación del blog y texto alternativo de la portada de las entradas, por el a
   siempre el título). Nueva función `seo_media_alt()`.
 
 ### Pruebas
-- `tests/blog_pagination.php` (números, 404, canonical, `paged`, ajuste, .html, idioma con prefijo, exportación
-  estática, alt).
+- `tests/blog_pagination.php` (números, 404, canonical, `paged`, etiquetas, ajuste, .html, idioma con prefijo,
+  exportación estática con 130 entradas, alt).
 - `tests/update_flow.php`: limpia la caché de `stat` de PHP tras cada proceso externo. Leía un `maintenance.json` ya
   borrado por la fase 2 y fallaba en «0.4.1: fase 2 en un proceso nuevo» (también en la 0.5.1).
 

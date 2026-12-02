@@ -149,7 +149,7 @@ function geo_llms_full(SiteService $svc): string
         if ($page['seo']['noindex']) continue;
         $out .= "---\n\nURL: {$page['url']}\n\n" . geo_page_markdown($svc, $page) . "\n";
     }
-    foreach ($svc->posts(['public' => true, 'limit' => 100]) as $p) {
+    foreach ($svc->allPosts(['public' => true]) as $p) {
         if ($p['seo']['noindex']) continue;
         $out .= "---\n\nURL: {$p['url']}\nPublicado: " . substr((string) $p['published_at'], 0, 10) . "\n\n# {$p['title']}\n\n" . ($p['excerpt'] ? "> {$p['excerpt']}\n\n" : '') . trim($p['content']) . "\n\n";
     }
@@ -214,7 +214,7 @@ function geo_markdown_hit(SiteService $svc, array $hit): ?string
     }
     if ($hit['kind'] === 'blog') {
         $out = $head($svc->url($svc->blogPath())) . "# Blog · {$svc->site['name']}\n\n";
-        foreach ($svc->posts(['public' => true, 'limit' => 100]) as $p) $out .= "- [{$p['title']}](" . $svc->url($svc->mdPath('post', $p['slug'])) . ')' . ($p['excerpt'] ? ": {$p['excerpt']}" : '') . "\n";
+        foreach ($svc->allPosts(['public' => true]) as $p) $out .= "- [{$p['title']}](" . $svc->url($svc->mdPath('post', $p['slug'])) . ')' . ($p['excerpt'] ? ": {$p['excerpt']}" : '') . "\n";
         return $out;
     }
     $slug = (string) $hit['slug'];
