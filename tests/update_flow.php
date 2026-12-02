@@ -26,6 +26,7 @@ function ok(string $name, bool $cond, string $info = ''): void
 function sh(string $cmd): array
 {
     exec($cmd . ' 2>&1', $out, $rc);
+    clearstatcache(); // otro proceso ha creado o borrado archivos: que is_file() no conteste con lo que vio antes
     return [$rc, implode("\n", $out)];
 }
 /** Código PHP dentro de una instalación (con su bootstrap y su carpeta de datos). */
