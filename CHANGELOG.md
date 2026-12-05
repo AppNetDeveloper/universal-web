@@ -1,5 +1,13 @@
 # Cambios de Universal Web
 
+## [0.5.3] — 2026-12
+
+### Plantillas a medida
+- **La barra de crédito ya no va pegada al borde**: si una plantilla a medida no pone `{{{credit}}}`, Universal Web
+  añade al final `<footer class="uw-credit-bar">`, que iba sin estilo; con el `body` a `margin:0` el texto quedaba
+  pegado al borde de la pantalla (medido en móvil en osteofutura.com). Ahora lleva su respiro (20 px, centrado, respeta
+  las zonas seguras del móvil) con especificidad cero (`:where`): cualquier regla de la plantilla le gana.
+
 ## [0.5.2] — 2026-12
 
 Paginación del blog y texto alternativo de la portada de las entradas, por el aviso de un cliente.
