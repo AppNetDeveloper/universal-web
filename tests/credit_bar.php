@@ -55,8 +55,15 @@ ok('el crédito sigue diciendo bionicadri.com', str_contains($html, 'bionicadri.
 $con = '<html lang="{{lang}}"><head>{{{head}}}</head><body>{{{content}}}<footer>{{{credit}}}</footer></body></html>';
 tpl_save($svc->id(), ['layout' => $con, 'enabled' => true, 'base_assets' => false]);
 $html = home($svc);
-ok('con {{{credit}}}: no se añade otra barra', !str_contains($html, 'uw-credit-bar'), $html);
+ok('con {{{credit}}}: no se añade otra barra', !str_contains($html, '<footer class="uw-credit-bar">'), $html);
 ok('con {{{credit}}}: el crédito sale una vez', substr_count($html, 'class="uw-credit"') === 1, $html);
+
+// osteofutura.com (0.5.3 en vivo, 5-dic): su plantilla pone {{{credit}}} suelto en el <body>, sin envoltorio: 0 px del borde.
+$suelto = '<html lang="{{lang}}"><head>{{{head}}}<style>body{margin:0}</style></head><body>{{{content}}}{{{credit}}}</body></html>';
+tpl_save($svc->id(), ['layout' => $suelto, 'enabled' => true, 'base_assets' => false]);
+$html = home($svc);
+ok('crédito suelto en el body: lleva su respiro', (bool) preg_match('#<style>[^<]*:where\(body>\.uw-credit\)\{[^}]*padding#', $html), $html);
+ok('crédito suelto: no se añade otra barra', !str_contains($html, '<footer class="uw-credit-bar">'), $html);
 
 echo $fails ? "\n$fails fallos\n" : "\nTodo bien\n";
 exit($fails ? 1 : 0);

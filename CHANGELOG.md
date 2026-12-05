@@ -1,5 +1,12 @@
 # Cambios de Universal Web
 
+## [0.5.4] — 2026-12
+
+### Plantillas a medida
+- **El crédito suelto en el `<body>` también respira**: una plantilla que pone `{{{credit}}}` directamente en el
+  `<body>`, fuera de su pie (osteofutura.com), lo dejaba a 0 px del borde. Lleva el mismo respiro que la barra de la
+  0.5.3, con especificidad cero; dentro de un pie de la plantilla no cambia nada.
+
 ## [0.5.3] — 2026-12
 
 ### Plantillas a medida

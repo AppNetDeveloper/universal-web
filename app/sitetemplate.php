@@ -273,14 +273,14 @@ function tpl_render_page(SiteService $svc, array $tpl, string $content, string $
     ];
     $html = tpl_render_nodes(tpl_parse($tpl['layout']), [$data], $raw);
     // El crédito (licencia) y el JS de la web/tema/cookies van siempre, aunque la plantilla no los ponga.
-    if (!preg_match('/\{\{\{\s*credit\s*\}\}\}/', $tpl['layout'])) {
-        $bodyEnd = '<footer class="uw-credit-bar">' . uw_credit() . "</footer>\n" . $bodyEnd;
-        // 0.5.3 (osteofutura.com): sin estilo, con el body a margin:0 iba pegada al borde de la pantalla. Respiro propio
-        // con especificidad cero (:where): cualquier regla de la plantilla le gana.
-        $css = '<style>:where(.uw-credit-bar){display:block;box-sizing:border-box;padding:20px max(20px,env(safe-area-inset-right))'
-            . ' max(20px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left));text-align:center;font-size:.85rem;line-height:1.5}</style>' . "\n";
-        $html = stripos($html, '</head>') !== false ? (string) preg_replace('#</head>#i', $css . '</head>', $html, 1) : $css . $html;
-    }
+    if (!preg_match('/\{\{\{\s*credit\s*\}\}\}/', $tpl['layout'])) $bodyEnd = '<footer class="uw-credit-bar">' . uw_credit() . "</footer>\n" . $bodyEnd;
+    // 0.5.3-0.5.4 (osteofutura.com): la barra añadida iba sin estilo, y un {{{credit}}} suelto en el <body> tampoco
+    // tenía ninguno: con el body a margin:0, pegados al borde de la pantalla. Respiro propio con especificidad cero
+    // (:where): cualquier regla de la plantilla le gana; dentro de un pie de la plantilla no aplica.
+    $pad = 'display:block;box-sizing:border-box;padding:20px max(20px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom))'
+        . ' max(20px,env(safe-area-inset-left));text-align:center;font-size:.85rem;line-height:1.5';
+    $css = '<style>:where(.uw-credit-bar){' . $pad . '}:where(body>.uw-credit){' . $pad . "}</style>\n";
+    $html = stripos($html, '</head>') !== false ? (string) preg_replace('#</head>#i', $css . '</head>', $html, 1) : $css . $html;
     $html = stripos($html, '</body>') !== false ? (string) preg_replace('#</body>#i', $bodyEnd . '</body>', $html, 1) : $html . $bodyEnd;
     return $html;
 }
