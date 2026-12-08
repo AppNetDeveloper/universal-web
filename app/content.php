@@ -1371,7 +1371,9 @@ final class SiteService
             'content' => (string) ($in['content'] ?? $cur['content'] ?? ''),
             'cover_image' => clean_url(trim((string) ($in['cover_image'] ?? $cur['cover_image'] ?? ''))),
             'audio' => clean_url(trim((string) ($in['audio'] ?? $cur['audio'] ?? ''))),
-            'author' => trim((string) ($in['author'] ?? $cur['author'] ?? Actor::$name)),
+            // Por MCP, sin author la entrada queda sin firma (= la propia web): el nombre del token («MCP: …») no es un autor
+            // y se publicaba en el JSON-LD, el Markdown para IAs y /api/posts.json (0.5.6). Desde el panel firma quien la crea.
+            'author' => trim((string) ($in['author'] ?? $cur['author'] ?? (Actor::$type === 'token' ? '' : Actor::$name))),
             'tags' => json_enc($tags),
             'seo' => json_enc(sanitize_seo($in['seo'] ?? [], $cur['seo'] ?? [])),
         ];

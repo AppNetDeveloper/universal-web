@@ -7,8 +7,8 @@ declare(strict_types=1);
  * Sin dependencias externas: funciona en PHP 8.1+ con pdo_sqlite y mbstring.
  */
 
-const UW_VERSION = '0.5.5';
-const UW_SCHEMA = 15;
+const UW_VERSION = '0.5.6';
+const UW_SCHEMA = 16;
 const UW_AUTHOR_URL = 'https://www.bionicadri.com';
 const UW_DEMO_URL = 'https://bionicadri.com/contacto.html#formulario';
 
@@ -253,6 +253,14 @@ function migrate(): void
             db()->exec("UPDATE $t SET content_at = updated_at WHERE content_at IS NULL");
         }
         db()->exec("CREATE INDEX IF NOT EXISTS {$t}_path ON $t (site_id, path)");
+    }
+    // v16 (0.5.6): las entradas creadas por MCP sin autor guardaron el nombre del token («MCP: …») como autor; se vacían
+    // (= la propia web). Un autor escrito por una persona nunca empieza así. La caché de páginas se vacía para que salga ya.
+    $mcpAuthor = array_column(rows("SELECT DISTINCT site_id FROM posts WHERE author LIKE 'MCP: %'"), 'site_id');
+    if ($mcpAuthor) {
+        db()->exec("UPDATE posts SET author = '' WHERE author LIKE 'MCP: %'");
+        if (function_exists('page_cache_clear')) page_cache_clear(null);
+        if (function_exists('publish_mark_dirty')) foreach ($mcpAuthor as $sid) publish_mark_dirty((int) $sid); // copia estática
     }
     q("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema_version', ?)", [(string) UW_SCHEMA]);
 }

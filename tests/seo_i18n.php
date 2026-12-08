@@ -152,6 +152,24 @@ $audit = array_column(geo_audit($svc)['issues'], 'message');
 ok('auditoría GEO: a una persona no le pide año de fundación ni horario', !preg_grep('/fundación|horario/i', $audit), json_encode(array_values(preg_grep('/fundación|horario/i', $audit))));
 $svc->updateSettings(['business' => ['type' => 'Organization', 'legal_name' => '', 'area_served' => '', 'founded' => ''], 'logo' => '']);
 foreach (['sin-autor', 'de-la-web', 'de-la-empresa'] as $slug) $svc->deletePost((int) $svc->post($slug)['id']);
+
+// 0.5.6 (ingeniusenergia.com): una entrada creada por MCP sin autor heredaba el nombre del token («MCP: ADRI (…) (Admin)»)
+// y salía publicado en el JSON-LD, el Markdown para IAs y /api/posts.json. Ahora queda sin autor (= la propia web).
+Actor::set('token', 1, 'MCP: ADRI (BionicAdri) (Admin)');
+$svc->savePost(['slug' => 'por-mcp', 'title' => 'Por MCP', 'status' => 'published', 'content' => 'Texto.']);
+$svc->savePost(['slug' => 'por-mcp-firmada', 'title' => 'Firmada', 'status' => 'published', 'author' => 'Ana Pérez', 'content' => 'Texto.']);
+Actor::set('system', null, 'test');
+ok('MCP sin author: la entrada no lleva el nombre del token', ($svc->post('por-mcp')['author'] ?? 'x') === '', (string) ($svc->post('por-mcp')['author'] ?? ''));
+ok('MCP con author: se respeta', ($svc->post('por-mcp-firmada')['author'] ?? '') === 'Ana Pérez');
+[, $mdMcp] = render($svc, '/md/blog-por-mcp.md');
+ok('Markdown de la entrada por MCP sin «MCP:»', $mdMcp !== '' && !str_contains($mdMcp, 'MCP:'), mb_substr($mdMcp, 0, 200));
+// Las ya guardadas con el nombre del token se limpian al actualizar (esquema 16); un autor de verdad no se toca.
+q("UPDATE posts SET author = 'MCP: ADRI (BionicAdri) (Admin)' WHERE slug = 'por-mcp'");
+q("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema_version', '15')");
+ensure_schema();
+ok('migración 16: vacía el autor «MCP: …» guardado', ($svc->post('por-mcp')['author'] ?? 'x') === '' && (int) val("SELECT value FROM meta WHERE key = 'schema_version'") >= 16);
+ok('migración 16: no toca un autor real', ($svc->post('por-mcp-firmada')['author'] ?? '') === 'Ana Pérez');
+foreach (['por-mcp', 'por-mcp-firmada'] as $slug) $svc->deletePost((int) $svc->post($slug)['id']);
 $svc->savePage(['title' => 'Precios es'], (int) $svc->page('precios', 'es')['id']); // guardar sin cambios
 ok('guardar sin cambios no mueve la fecha de contenido', (string) val("SELECT content_at FROM pages WHERE slug = 'precios' AND lang = 'es'") === '2026-01-15 10:00:00');
 $svc->savePage(['title' => 'Precios ES'], (int) $svc->page('precios', 'es')['id']);

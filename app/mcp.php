@@ -321,7 +321,7 @@ function mcp_tools(): array
                 'slug' => $str('Slug de la entrada (opcional al crear)'), 'new_slug' => $str('Nuevo slug (para renombrar; si está publicada se crea la 301 sola)'),
                 'title' => $str('Título'), 'content' => $str('Contenido en Markdown'), 'excerpt' => $str('Resumen corto (1–2 frases)'),
                 'cover_image' => $str('URL de la imagen de portada'), 'audio' => $str('Versión en audio del artículo («Escuchar»): URL /media/… de un audio propio (p. ej. voz generada por IA leyendo el texto)'), 'tags' => ['type' => 'array', 'items' => ['type' => 'string']],
-                'author' => $str('Autor'), 'status' => $status, 'published_at' => $str('Fecha de publicación AAAA-MM-DD HH:MM (futura = programada)'),
+                'author' => $str('Nombre de la persona que firma (sale como autor para Google y las IAs). Vacío = la propia web'), 'status' => $status, 'published_at' => $str('Fecha de publicación AAAA-MM-DD HH:MM (futura = programada)'),
                 'seo' => $seo, 'path' => $str('Dirección pública FIJA (opcional), p. ej. /blog/mi-entrada.html o /en/blog/my-post.html. Vacía = automática'),
             ]),
             'handler' => function (SiteService $s, array $a) {

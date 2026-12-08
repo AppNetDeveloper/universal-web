@@ -1,5 +1,16 @@
 # Cambios de Universal Web
 
+## [0.5.6] — 2026-12
+
+### Autor de las entradas creadas por MCP
+- **El nombre del token ya no sale como autor**: una entrada creada por MCP sin `author` guardaba el nombre del token
+  («MCP: ADRI (BionicAdri) (Admin)») y se publicaba como autor (`Person`) en el JSON-LD, en el Markdown para IAs y en
+  `/api/posts.json` (visto en ingeniusenergia.com). Ahora queda sin firma y se atribuye a la propia web; con `author`
+  se respeta lo que se pase. Desde el panel firma quien la crea, como antes.
+- **Las ya guardadas se limpian solas al actualizar** (esquema 16): se vacía el autor que empieza por «MCP: », se vacía
+  la caché de páginas y las webs con copia estática quedan marcadas para republicar. Un autor escrito a mano no se toca.
+- La ficha de `post_save` explica qué poner en `author` (el nombre de la persona que firma; vacío = la propia web).
+
 ## [0.5.5] — 2026-12
 
 ### Datos estructurados (Person)

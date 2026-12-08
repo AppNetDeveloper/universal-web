@@ -90,7 +90,8 @@ ok('0.3.0 → 0.4.0: descomprimir el paquete encima', $rc === 0, $o);
     "v" => UW_VERSION, "schema" => (int) val("SELECT value FROM meta WHERE key = \'schema_version\'"), "content_at" => val("SELECT content_at FROM pages WHERE slug = \'precios\'"),
     "page" => publish_render(new SiteService(site_by_id(1)), "/precios")["status"], "old" => publish_render(new SiteService(site_by_id(1)), "/viejo")["status"], "md" => publish_render(new SiteService(site_by_id(1)), "/precios.md")["status"]]);');
 $after = json_decode((string) substr($o, (int) strrpos($o, '{')), true);
-ok('0.4.0: la migración pasa la base de datos al esquema 15', ($after['schema'] ?? 0) === 15 && ($after['v'] ?? '') === $v040, $o);
+$schemaActual = (int) preg_replace("/.*const UW_SCHEMA = (\\d+);.*/s", '$1', (string) file_get_contents("$repo/app/core.php"));
+ok("0.4.0: la migración pasa la base de datos al esquema actual ($schemaActual)", $schemaActual >= 15 && ($after['schema'] ?? 0) === $schemaActual && ($after['v'] ?? '') === $v040, $o);
 ok('0.4.0: no se pierde nada (páginas, entradas, redirecciones, usuarios)', $after && $after['pages'] === $before['pages'] && $after['posts'] === $before['posts'] && $after['redirects'] === $before['redirects'] && $after['users'] === $before['users'], $o);
 ok('0.4.0: content_at sale de updated_at (no de «hoy»)', ($after['content_at'] ?? '') === $before['updated'], $o);
 ok('0.4.0: URLs de la 0.3 siguen vivas (/precios, /viejo 301, /precios.md)', ($after['page'] ?? 0) === 200 && ($after['old'] ?? 0) === 301 && ($after['md'] ?? 0) === 200, $o);
