@@ -472,7 +472,7 @@ function front_handle(SiteService $svc, string $path, string $method): void
             'faq' => geo_faq_markdown($post['content']), 'modified' => $post['content_at'] ?? $post['updated_at'], 'published' => $post['published_at'],
             'jsonld' => ['@type' => 'BlogPosting', 'headline' => $post['title'],
                 'datePublished' => date('c', strtotime((string) $post['published_at'])), 'dateModified' => date('c', strtotime((string) ($post['content_at'] ?? $post['updated_at']))),
-                'author' => ['@type' => 'Person', 'name' => $post['author'] ?: $svc->site['name']],
+                'author' => geo_post_author($svc, (string) $post['author']),
                 'image' => abs_url($svc, $post['cover_image']), 'inLanguage' => str_replace('_', '-', og_locale($svc, $post['lang']))],
         ]);
         return;

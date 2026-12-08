@@ -874,6 +874,7 @@ return [
     'Educación' => 'Education',
     'Software / app' => 'Software / app',
     'ONG / sin ánimo de lucro' => 'NGO / non-profit',
+    'Persona (web personal o profesional: abogado, médico, autónomo…)' => 'Person (personal or professional website: lawyer, doctor, freelancer…)',
     'Permitir todo (máxima visibilidad en IAs)' => 'Allow everything (maximum visibility in AIs)',
     'Solo buscadores con IA (citan y enlazan) — bloquear el entrenamiento de modelos' => 'AI search engines only (they cite and link) — block model training',
     'Bloquear todas las IAs (no aparecerás en sus respuestas)' => 'Block all AIs (you won\'t appear in their answers)',

@@ -874,6 +874,7 @@ return [
     'Educación' => 'Educație',
     'Software / app' => 'Software / aplicație',
     'ONG / sin ánimo de lucro' => 'ONG / non-profit',
+    'Persona (web personal o profesional: abogado, médico, autónomo…)' => 'Persoană (site personal sau profesional: avocat, medic, liber-profesionist…)',
     'Permitir todo (máxima visibilidad en IAs)' => 'Permite tot (vizibilitate maximă în IA)',
     'Solo buscadores con IA (citan y enlazan) — bloquear el entrenamiento de modelos' => 'Doar motoare de căutare cu IA (citează și trimit link) — blochează antrenarea modelelor',
     'Bloquear todas las IAs (no aparecerás en sus respuestas)' => 'Blochează toate IA-urile (nu vei apărea în răspunsurile lor)',

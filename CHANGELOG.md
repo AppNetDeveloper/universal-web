@@ -1,5 +1,16 @@
 # Cambios de Universal Web
 
+## [0.5.5] — 2026-12
+
+### Datos estructurados (Person)
+- **Webs de una persona**: nuevo tipo de negocio **Persona** (Ajustes → Visibilidad en IAs, o `site_update`
+  `business.type = "Person"`) para abogados, médicos, autónomos con marca personal… La ficha de la web sale como
+  `Person` en el JSON-LD, sin las propiedades de empresa que schema.org no admite en una persona (razón social, logo,
+  zona de servicio, fundación, horario). La auditoría GEO ya no le pide año de fundación ni horario.
+- **Una empresa ya no se declara como persona**: una entrada sin autor salía con `"author": {"@type": "Person", "name":
+  "<nombre de la web>"}`. Ahora, sin autor o firmada con el nombre de la web o con su razón social, el autor es la propia
+  entidad (`{"@id": ".../#org"}`); con el nombre de una persona sigue siendo `Person`.
+
 ## [0.5.4] — 2026-12
 
 ### Plantillas a medida

@@ -14,7 +14,11 @@ const GEO_BUSINESS_TYPES = [
     'ProfessionalService' => 'Servicios profesionales', 'LegalService' => 'Servicios legales', 'MedicalBusiness' => 'Salud / clínica',
     'HomeAndConstructionBusiness' => 'Construcción y reformas', 'AutomotiveBusiness' => 'Automoción', 'EducationalOrganization' => 'Educación',
     'SoftwareApplication' => 'Software / app', 'NGO' => 'ONG / sin ánimo de lucro',
+    'Person' => 'Persona (web personal o profesional: abogado, médico, autónomo…)',
 ];
+
+/** Propiedades de la ficha de la entidad que schema.org no admite en una persona (son de empresa o de local). */
+const GEO_NOT_FOR_PERSON = ['legalName', 'logo', 'areaServed', 'foundingDate', 'openingHoursSpecification'];
 
 /** Rastreadores de IA conocidos: [agente, para qué]. «training» = entrena modelos; «search» = responde con citas. */
 const GEO_AI_CRAWLERS = [
@@ -247,15 +251,33 @@ function geo_org_ld(SiteService $svc): array
     $s = $svc->settings();
     $type = array_key_exists($s['business']['type'], GEO_BUSINESS_TYPES) ? $s['business']['type'] : 'Organization';
     $c = $s['contact'];
-    return array_filter([
+    $ld = [
         '@type' => $type, '@id' => $svc->url('/') . '#org', 'name' => $svc->site['name'], 'legalName' => $s['business']['legal_name'],
         'url' => $svc->url('/'), 'logo' => abs_url($svc, $s['logo']), 'image' => abs_url($svc, $s['seo']['image'] ?: $s['logo']),
         'description' => $s['seo']['description'] ?: $s['tagline'], 'email' => $c['email'], 'telephone' => $c['phone'],
         'address' => $c['address'] !== '' ? ['@type' => 'PostalAddress', 'streetAddress' => $c['address']] : null,
         'areaServed' => $s['business']['area_served'], 'foundingDate' => $s['business']['founded'],
         'sameAs' => geo_same_as($svc) ?: null,
-        'openingHoursSpecification' => geo_opening_hours($svc) ?: null,
-    ], fn($v) => $v !== '' && $v !== null);
+        'openingHoursSpecification' => $type === 'Person' ? null : (geo_opening_hours($svc) ?: null),
+    ];
+    // Una web personal declara a una persona: sin razón social, logo, zona, fundación ni horario (no existen en Person).
+    if ($type === 'Person') $ld = array_diff_key($ld, array_flip(GEO_NOT_FOR_PERSON));
+    return array_filter($ld, fn($v) => $v !== '' && $v !== null);
+}
+
+/**
+ * Autor de una entrada para el JSON-LD: una persona es Person; sin autor, o firmada con el nombre de la web o con su
+ * razón social, es la propia entidad (#org). Así una empresa no se declara como persona.
+ */
+function geo_post_author(SiteService $svc, string $author): array
+{
+    $norm = fn(string $x) => mb_strtolower(trim((string) preg_replace('/\s+/u', ' ', $x)));
+    $a = $norm($author);
+    $s = $svc->settings();
+    if ($a === '' || $a === $norm((string) $svc->site['name']) || ($s['business']['legal_name'] !== '' && $a === $norm($s['business']['legal_name']))) {
+        return ['@id' => $svc->url('/') . '#org'];
+    }
+    return ['@type' => 'Person', 'name' => trim($author)];
 }
 
 /** Horario (bloque «hours» de la portada o, si no, de cualquier página publicada) en formato schema.org. */
@@ -371,7 +393,8 @@ function geo_audit(SiteService $svc): array
     $c = $s['contact'];
 
     // Horario: con local físico, Google y las IAs responden «¿está abierto?» con él.
-    $local = $c['address'] !== '' || !in_array($s['business']['type'], ['Organization', 'SoftwareApplication', 'NGO', 'EducationalOrganization'], true);
+    $person = $s['business']['type'] === 'Person';
+    $local = !$person && ($c['address'] !== '' || !in_array($s['business']['type'], ['Organization', 'SoftwareApplication', 'NGO', 'EducationalOrganization'], true));
     if ($local && !geo_opening_hours($svc)) $add('notice', 'Horario', 'No hay horario publicado: las IAs y Google no pueden decir cuándo abres', 'añade el bloque hours en la portada o en contacto (page_save)');
 
     // 1) Identidad de la entidad: las IAs citan a quien identifican con claridad.
@@ -382,7 +405,7 @@ function geo_audit(SiteService $svc): array
     if ($s['logo'] === '') $add('notice', 'Ajustes', 'Sin logo', 'site_update logo');
     if ($s['business']['type'] === 'Organization' && $c['address'] !== '') $add('notice', 'Ajustes', 'Tipo de negocio genérico: indicar uno concreto ayuda a las IAs a clasificarte', 'site_update business.type (p. ej. LocalBusiness, ProfessionalService, Restaurant; MovingCompany solo para mudanzas)');
     if ($s['business']['area_served'] === '') $add('notice', 'Ajustes', 'Sin zona de servicio (las preguntas tipo «empresa de X en Y» dependen de ella)', 'site_update business.area_served');
-    if ($s['business']['founded'] === '') $add('notice', 'Ajustes', 'Sin año de fundación (dato de confianza muy citado)', 'site_update business.founded');
+    if ($s['business']['founded'] === '' && !$person) $add('notice', 'Ajustes', 'Sin año de fundación (dato de confianza muy citado)', 'site_update business.founded');
     if (!array_filter($s['social'])) $add('notice', 'Ajustes', 'Sin perfiles sociales (sameAs): ayudan a confirmar la identidad', 'site_update social');
     if ($s['ai_crawlers'] === 'block_all') $add('error', 'Rastreadores de IA', 'Las IAs están bloqueadas en robots.txt: no aparecerás en sus respuestas', 'site_update ai_crawlers = allow_all o search_only');
 

@@ -127,6 +127,31 @@ ok('JSON-LD: FAQPage con la pregunta y respuesta sin Markdown', ($ld['FAQPage'][
 ok('JSON-LD: BreadcrumbList', ($ld['BreadcrumbList']['itemListElement'][1]['item'] ?? '') === 'http://prueba.test/precios.html');
 $pld = jsonld(render($svc, '/blog/hola.html')[1]);
 ok('JSON-LD: BlogPosting con inLanguage y FAQ del Markdown', ($pld['BlogPosting']['inLanguage'] ?? '') === 'es-ES' && isset($pld['FAQPage']));
+
+// Autor de las entradas (0.5.5): una persona es Person; sin autor, o con el nombre de la web o su razón social, es la
+// propia entidad (#org), nunca una «persona» llamada como la empresa.
+$org = ['@id' => 'http://prueba.test/#org'];
+ok('JSON-LD: el autor con nombre de persona sale como Person', ($pld['BlogPosting']['author'] ?? null) === ['@type' => 'Person', 'name' => 'test'], json_encode($pld['BlogPosting']['author'] ?? null));
+$svc->savePost(['slug' => 'sin-autor', 'title' => 'Sin autor', 'status' => 'published', 'author' => '', 'content' => 'Texto.']);
+$svc->savePost(['slug' => 'de-la-web', 'title' => 'De la web', 'status' => 'published', 'author' => ' web prueba ', 'content' => 'Texto.']);
+$svc->updateSettings(['business' => ['legal_name' => 'Prueba Servicios S.L.']]);
+$svc->savePost(['slug' => 'de-la-empresa', 'title' => 'De la empresa', 'status' => 'published', 'author' => 'Prueba Servicios S.L.', 'content' => 'Texto.']);
+foreach (['sin-autor' => 'sin autor', 'de-la-web' => 'con el nombre de la web', 'de-la-empresa' => 'con la razón social'] as $slug => $caso) {
+    $a = jsonld(render($svc, "/blog/$slug.html")[1])['BlogPosting']['author'] ?? null;
+    ok("JSON-LD: entrada $caso → autor = la entidad (#org), no Person", $a === $org, json_encode($a));
+}
+// Web de una persona (abogado, médico, autónomo con marca personal): la entidad es Person y no lleva propiedades de empresa.
+$svc->updateSettings(['business' => ['type' => 'Person', 'area_served' => 'Murcia', 'founded' => '2001'], 'logo' => '/logo.png']);
+$pers = jsonld(render($svc, '/precios.html')[1]);
+$p = $pers['Person'] ?? [];
+ok('JSON-LD: business.type=Person → la entidad #org es Person', ($p['@id'] ?? '') === 'http://prueba.test/#org' && ($p['name'] ?? '') === 'Web Prueba' && !isset($pers['Organization']), json_encode(array_keys($pers)));
+ok('JSON-LD: Person sin propiedades de empresa', !array_intersect_key($p, array_flip(['legalName', 'logo', 'areaServed', 'foundingDate', 'openingHoursSpecification'])), json_encode($p));
+ok('JSON-LD: Person conserva sameAs y la imagen', in_array('https://www.wikidata.org/wiki/Q1', $p['sameAs'] ?? [], true) && ($p['image'] ?? '') === 'http://prueba.test/logo.png', json_encode($p));
+$svc->updateSettings(['business' => ['founded' => '']]);
+$audit = array_column(geo_audit($svc)['issues'], 'message');
+ok('auditoría GEO: a una persona no le pide año de fundación ni horario', !preg_grep('/fundación|horario/i', $audit), json_encode(array_values(preg_grep('/fundación|horario/i', $audit))));
+$svc->updateSettings(['business' => ['type' => 'Organization', 'legal_name' => '', 'area_served' => '', 'founded' => ''], 'logo' => '']);
+foreach (['sin-autor', 'de-la-web', 'de-la-empresa'] as $slug) $svc->deletePost((int) $svc->post($slug)['id']);
 $svc->savePage(['title' => 'Precios es'], (int) $svc->page('precios', 'es')['id']); // guardar sin cambios
 ok('guardar sin cambios no mueve la fecha de contenido', (string) val("SELECT content_at FROM pages WHERE slug = 'precios' AND lang = 'es'") === '2026-01-15 10:00:00');
 $svc->savePage(['title' => 'Precios ES'], (int) $svc->page('precios', 'es')['id']);

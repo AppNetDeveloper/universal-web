@@ -515,6 +515,10 @@ de buscadores con IA (ChatGPT, Perplexity, Gemini, Claude…). Ambos se miran en
 
 - **Identidad clara**: descripción, dirección, teléfono, email, logo, **Tipo de negocio**, **Zona de servicio**, **Año de fundación**
   y perfiles sociales. Se rellenan en **Ajustes** (tarjeta **Visibilidad en IAs (GEO)** y **Contacto**).
+  Si la web es de una persona (abogado, médico, autónomo con marca personal), elige el tipo **Persona**: Google y las IAs
+  la reconocerán como persona y no como empresa.
+- **Autor de las entradas**: escribe el nombre de quien firma (Google y las IAs lo leen como persona). Si lo dejas vacío
+  o pones el nombre de la web, la entrada se atribuye a la propia web.
 - **Contenido citable**: preguntas frecuentes (bloque **Preguntas frecuentes**, 4–8 preguntas reales de clientes),
   cifras concretas (bloque **Cifras**), páginas con suficiente texto y horario si tienes local.
 - **Frescura**: avisa si nada se actualizó en 6 meses o si el blog lleva 90 días sin entradas.

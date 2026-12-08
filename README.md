@@ -211,8 +211,10 @@ activa, automáticamente a los agentes de IA conocidos (Google y Bing siempre re
 dice qué mejorar y con qué herramienta.
 
 Datos estructurados (JSON-LD): `Organization` (o el tipo de negocio) con `sameAs` (redes sociales más la lista libre
-`same_as`: Wikidata, Wikipedia, LinkedIn…), `WebSite`, `WebPage` / `CollectionPage` y `BlogPosting` con `dateModified`
-**real** (el último cambio de contenido, no la fecha de hoy), `BreadcrumbList` y `FAQPage` cuando hay preguntas. El
+`same_as`: Wikidata, Wikipedia, LinkedIn…), o `Person` si la web es de una persona (tipo de negocio «Persona», sin
+razón social, logo, zona, fundación ni horario), `WebSite`, `WebPage` / `CollectionPage` y `BlogPosting` con `dateModified`
+**real** (el último cambio de contenido, no la fecha de hoy) y su autor (`Person`; sin autor o firmada con el nombre de la
+web o su razón social, la propia entidad), `BreadcrumbList` y `FAQPage` cuando hay preguntas. El
 `sitemap.xml` usa esa misma fecha en `lastmod` y enlaza las versiones por idioma con `xhtml:link` (+ `x-default`).
 **IndexNow** avisa solo de lo que cambia (al publicar, cambiar, despublicar o borrar), con su clave en `/<clave>.txt`; si
 falla, no rompe nada.
