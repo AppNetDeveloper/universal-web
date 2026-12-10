@@ -399,8 +399,9 @@ function geo_audit(SiteService $svc): array
 
     // 1) Identidad de la entidad: las IAs citan a quien identifican con claridad.
     if (mb_strlen($s['seo']['description']) < 50) $add('warning', 'Ajustes', 'Falta una descripción clara de la empresa (50–160 caracteres)', 'site_update seo.description: qué hace, dónde y para quién');
-    foreach (['address' => 'dirección', 'phone' => 'teléfono', 'email' => 'email'] as $k => $label) {
-        if ($c[$k] === '') $add('warning', 'Ajustes', "Falta el $label de contacto", "site_update contact.$k");
+    // Frase entera por campo: «Falta el $label» rompía la concordancia («Falta el dirección»).
+    foreach (['address' => 'Falta la dirección de contacto', 'phone' => 'Falta el teléfono de contacto', 'email' => 'Falta el email de contacto'] as $k => $msg) {
+        if ($c[$k] === '') $add('warning', 'Ajustes', $msg, "site_update contact.$k");
     }
     if ($s['logo'] === '') $add('notice', 'Ajustes', 'Sin logo', 'site_update logo');
     if ($s['business']['type'] === 'Organization' && $c['address'] !== '') $add('notice', 'Ajustes', 'Tipo de negocio genérico: indicar uno concreto ayuda a las IAs a clasificarte', 'site_update business.type (p. ej. LocalBusiness, ProfessionalService, Restaurant; MovingCompany solo para mudanzas)');
