@@ -1,5 +1,15 @@
 # Cambios de Universal Web
 
+## [Sin publicar]
+
+### Textos del panel y del manual
+- **GEO**: «Falta el dirección de contacto» pasa a «Falta **la** dirección de contacto». Cada dato de contacto lleva
+  ya su frase entera (dirección, teléfono, email), en español, inglés y rumano.
+- **Un solo nombre para los tokens: «token de IA»**, como la pantalla **Tokens de IA**. Cambia en Seguridad, en el
+  error del endpoint `/mcp` sin token válido, en el contenido de demostración y en el README.
+- **Dónde se conecta en BionicAdri**: la pantalla se llama **Integraciones** (tarjeta Universal Web → Conectar). Lo
+  dicen ahora el manual (§13) y el último paso del instalador («Conecta ADRI»); antes ponían «MCP → Universal Web».
+
 ## [0.5.6] — 2026-12
 
 ### Autor de las entradas creadas por MCP

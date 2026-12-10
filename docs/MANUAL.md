@@ -802,7 +802,7 @@ Importante:
 
 ### Paso 2. Conéctalo en BionicAdri
 
-1. En BionicAdri ve a **MCP → Universal Web** y pega la **dirección MCP** y el **token**.
+1. En BionicAdri ve a **Integraciones**, pulsa **Conectar** en la tarjeta **Universal Web** y pega la **dirección MCP** y el **token**.
 2. ¿Todavía no tienes acceso? Escribe a **info@bionicadri.com**.
 3. Con otro asistente (Claude Code u otro cliente MCP), usa la dirección y el token con la cabecera `Authorization: Bearer uw_…`. El panel te da el comando exacto al crear el token.
 

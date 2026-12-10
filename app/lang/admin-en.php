@@ -449,7 +449,7 @@ return [
     'Este es el token de acceso de tu web. Cópialo ahora: no se volverá a mostrar.' => 'This is your site\'s access token. Copy it now: it will not be shown again.',
     'Copiar token' => 'Copy token',
     'Dirección MCP' => 'MCP address',
-    'Pégalo en BionicAdri → MCP → Universal Web, o pide acceso en info@bionicadri.com' => 'Paste it in BionicAdri → MCP → Universal Web, or request access at info@bionicadri.com',
+    'Pégalo en BionicAdri → Integraciones → Universal Web → Conectar, o pide acceso en info@bionicadri.com' => 'Paste it in BionicAdri → Integrations → Universal Web → Connect, or request access at info@bionicadri.com',
     'Último paso (opcional): conecta ADRI' => 'Last step (optional): connect ADRI',
     'Crea un token para que ADRI, tu asistente de IA, pueda manejar esta web (leer, escribir y publicar). Se muestra una sola vez.' => 'Creates a token so ADRI, your AI assistant, can manage this site (read, write and publish). It is shown only once.',
     'Crear token y conectar ADRI' => 'Create token and connect ADRI',

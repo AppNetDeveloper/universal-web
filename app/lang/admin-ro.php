@@ -449,7 +449,7 @@ return [
     'Este es el token de acceso de tu web. Cópialo ahora: no se volverá a mostrar.' => 'Acesta este tokenul de acces al site-ului tău. Copiază-l acum: nu va mai fi afișat.',
     'Copiar token' => 'Copiază tokenul',
     'Dirección MCP' => 'Adresa MCP',
-    'Pégalo en BionicAdri → MCP → Universal Web, o pide acceso en info@bionicadri.com' => 'Lipește-l în BionicAdri → MCP → Universal Web sau cere acces la info@bionicadri.com',
+    'Pégalo en BionicAdri → Integraciones → Universal Web → Conectar, o pide acceso en info@bionicadri.com' => 'Lipește-l în BionicAdri → Integrări → Universal Web → Conectează sau cere acces la info@bionicadri.com',
     'Último paso (opcional): conecta ADRI' => 'Ultimul pas (opțional): conectează ADRI',
     'Crea un token para que ADRI, tu asistente de IA, pueda manejar esta web (leer, escribir y publicar). Se muestra una sola vez.' => 'Creează un token ca ADRI, asistentul tău AI, să poată gestiona acest site (citire, scriere, publicare). Se afișează o singură dată.',
     'Crear token y conectar ADRI' => 'Creează token și conectează ADRI',

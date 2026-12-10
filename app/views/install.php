@@ -68,7 +68,7 @@ code{background:var(--bg);padding:2px 6px;border-radius:6px;font-size:.88em}
     <p><button type="button" id="copytok" data-ok="<?= te('¡Copiado!') ?>"><?= te('Copiar token') ?></button></p>
     <label for="mcpurl"><?= te('Dirección MCP') ?></label>
     <input type="text" id="mcpurl" value="<?= e($mcpUrl) ?>" readonly onfocus="this.select()">
-    <p class="note"><?= te('Pégalo en BionicAdri → MCP → Universal Web, o pide acceso en info@bionicadri.com') ?></p>
+    <p class="note"><?= te('Pégalo en BionicAdri → Integraciones → Universal Web → Conectar, o pide acceso en info@bionicadri.com') ?></p>
     <div class="actions"><a class="btn" href="/admin"><?= te('Ir al panel de administración') ?></a></div>
   </div>
   <script>
