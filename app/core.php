@@ -653,7 +653,7 @@ function flash_take(): array
 
 // ---------------------------------------------------------------- auditoría
 
-/** Quién está actuando: un usuario del panel, un token MCP o el sistema. */
+/** Quién está actuando: un usuario del panel, un token de IA o el sistema. */
 final class Actor
 {
     public static string $type = 'system';

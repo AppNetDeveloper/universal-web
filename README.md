@@ -57,7 +57,7 @@ para que una IA como ADRI lo maneje por MCP con permisos claros. Datos en Europa
 2. Abre `https://tu-dominio.com/instalar.php`. Comprueba tu hosting, te pide crear un fichero vacío con un nombre que te indica
    (así demuestras que el hosting es tuyo y nadie más puede instalar), descarga el paquete oficial, **verifica su SHA-256**,
    lo descomprime y te lleva al asistente `/install` para crear tu administrador. El instalador se borra solo.
-3. Último paso opcional: «Conecta ADRI» te da el token MCP y la URL `/mcp`.
+3. Último paso opcional: «Conecta ADRI» te da el token de IA y la URL `/mcp`.
 
 **VPS Ubuntu/Debian: una línea.**
 ```bash
@@ -132,7 +132,7 @@ Con `--demo` se crean una web completa de ejemplo y una segunda web («Café Aur
 |---|---|
 | `install --name= --domain= --email= --password= [--admin-name=] [--timezone=] [--demo]` | Instala |
 | `serve [--port=8080] [--host=127.0.0.1]` | Servidor de desarrollo |
-| `token:create --site=<slug\|global> --name= [--scopes=read,write,publish]` | Crea un token MCP |
+| `token:create --site=<slug\|global> --name= [--scopes=read,write,publish]` | Crea un token de IA |
 | `user:password --email= --password=` | Cambia una contraseña |
 | `site:list` | Lista webs y dominios |
 | `backup [--out=copia.zip\|copia.tar.gz]` | Copia de seguridad (base de datos + imágenes) |
@@ -458,7 +458,7 @@ del mismo servidor tarda 0,12 ms. Con 8 peticiones a la vez: de 2.000 a 21.700 p
 
 - `data/` lleva `.htaccess` que lo bloquea y en Nginx/Caddy debe quedar fuera del root (`public/`).
 - `public/media/` no ejecuta scripts; solo se aceptan imágenes y PDF validados.
-- Contraseñas con `password_hash`; tokens MCP guardados como hash SHA-256 (no se pueden recuperar).
+- Contraseñas con `password_hash`; tokens de IA guardados como hash SHA-256 (no se pueden recuperar).
 - Formularios del panel con protección CSRF; el formulario de contacto tiene límite de envíos y campo trampa anti-spam.
 - Una vez instalado, `/install` deja de funcionar. Usa HTTPS siempre en producción.
 - **Panel aislado de la web pública**: Fetch Metadata + `Cross-Origin-Opener-Policy` + CSP en `/admin`, para que ni siquiera un
@@ -474,7 +474,7 @@ del mismo servidor tarda 0,12 ms. Con 8 peticiones a la vez: de 2.000 a 21.700 p
   (sin `..`, sin pisar rutas del sistema ni extensiones de archivo).
 - **Login** con tiempo constante (no revela qué emails existen), límite por IP y por email; sesión en modo estricto y
   cookie `__Host-` en HTTPS. El instalador nunca se ejecuta sobre una base de datos existente.
-- **Permiso `messages`** aparte para que un token MCP lea mensajes de contacto (datos personales).
+- **Permiso `messages`** aparte para que un token de IA lea mensajes de contacto (datos personales).
 - Recomendado: auditoría externa antes de usarlo en producción crítica.
 
 ## Recuperación de contraseña
@@ -492,7 +492,7 @@ Cada usuario la activa en **Mi cuenta** escaneando un QR con cualquier app de au
 Microsoft Authenticator, Authy, 1Password, Bitwarden…). Estándar TOTP (RFC 6238), secreto cifrado en la base de datos,
 un código no se puede usar dos veces, 10 códigos de recuperación de un solo uso y límite de intentos.
 El superadmin puede **obligarla** para todos (Seguridad y red) y resetearla a quien pierda el móvil (Usuarios, o
-`php bin/uw user:2fa-reset --email=…`). Los tokens MCP son credenciales aparte: revócalos si se filtran.
+`php bin/uw user:2fa-reset --email=…`). Los tokens de IA son credenciales aparte: revócalos si se filtran.
 
 ## Seguridad y red
 

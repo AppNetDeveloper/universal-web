@@ -773,7 +773,7 @@ function mcp_handle(string $method): void
         // Frena la fuerza bruta: 20 intentos fallidos por IP cada 15 minutos.
         if (!throttle('mcp-fail:' . client_ip(), 20, 900)) { json_response(['error' => 'Demasiados intentos'], 429); return; }
         header('WWW-Authenticate: Bearer realm="universal-web"');
-        json_response(['error' => 'Token MCP no válido o revocado. Crea uno en el panel: Tokens de IA.'], 401);
+        json_response(['error' => 'Token de IA no válido o revocado. Crea uno en el panel: Tokens de IA.'], 401);
         return;
     }
     McpContext::$token = $token;

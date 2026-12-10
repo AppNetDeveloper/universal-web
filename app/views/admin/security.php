@@ -75,7 +75,7 @@ $outbound = $old['outbound_allowlist'] ?? implode("\n", $p['outbound_allowlist']
   <ul>
     <li><?= th('El panel solo acepta navegación normal: el JavaScript de las webs públicas no puede leerlo con <span class="mono">fetch</span>, abrirlo en un iframe ni controlar una ventana abierta (Fetch Metadata, COOP, CSP, <span class="mono">X-Frame-Options</span>).') ?></li>
     <li><?= te('Caducidad de sesión por inactividad, rotación del identificador cada 30 min y vínculo al navegador.') ?></li>
-    <li><?= te('Límite de intentos de acceso y tokens MCP con permisos por usuario.') ?></li>
+    <li><?= te('Límite de intentos de acceso y tokens de IA con permisos por usuario.') ?></li>
   </ul>
 </section>
 

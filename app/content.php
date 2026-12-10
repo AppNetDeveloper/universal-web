@@ -662,7 +662,7 @@ function role_at_least(?string $role, string $min): bool
     return $role !== null && ROLES[$role] >= ROLES[$min];
 }
 
-// ---------------------------------------------------------------- tokens MCP
+// ---------------------------------------------------------------- tokens de IA
 
 const TOKEN_SCOPES = ['read' => 'Leer', 'write' => 'Crear y editar borradores', 'publish' => 'Publicar y editar contenido publicado',
     'messages' => 'Leer y gestionar los mensajes de contacto (datos personales)',

@@ -220,7 +220,7 @@ function install_connect_file(): string
     return UW_DATA . '/.connect-adri.json';
 }
 
-/** Deja preparado un permiso de UN solo uso (30 min) para crear el token MCP; devuelve el código para el formulario. */
+/** Deja preparado un permiso de UN solo uso (30 min) para crear el token de IA; devuelve el código para el formulario. */
 function install_connect_prepare(int $userId, int $siteId): string
 {
     $nonce = bin2hex(random_bytes(24));
@@ -473,7 +473,7 @@ function seed_demo(SiteService $main, string $baseDomain): void
                 'title' => 'En tres pasos',
                 'items' => [
                     ['icon' => '1️⃣', 'title' => 'Instala', 'text' => 'Sube el zip a tu hosting y abre /install en el navegador. Tardarás menos de un minuto.'],
-                    ['icon' => '2️⃣', 'title' => 'Crea un token MCP', 'text' => 'En el panel, elige tu web, los permisos y copia el token. Solo se muestra una vez.'],
+                    ['icon' => '2️⃣', 'title' => 'Crea un token de IA', 'text' => 'En el panel, elige tu web, los permisos y copia el token. Solo se muestra una vez.'],
                     ['icon' => '3️⃣', 'title' => 'Pídeselo a Claude', 'text' => 'Escribe: «crea una entrada sobre X y optimiza el SEO». Claude hace el resto con las herramientas MCP.'],
                 ],
             ]],
@@ -620,7 +620,7 @@ claude mcp add --transport http universal-web https://tu-dominio/mcp --header "A
 
 Todo lo que haga queda en el **registro de actividad**. Más detalles en [Cómo funciona](/como-funciona).
 MD,
-        'seo' => ['title' => 'Cómo conectar Claude a tu web por MCP', 'description' => 'Guía paso a paso: crea un token MCP, elige permisos y pide a Claude que escriba entradas y mejore el SEO de tu web en minutos.', 'image' => $cover2],
+        'seo' => ['title' => 'Cómo conectar Claude a tu web por MCP', 'description' => 'Guía paso a paso: crea un token de IA, elige permisos y pide a Claude que escriba entradas y mejore el SEO de tu web en minutos.', 'image' => $cover2],
     ]);
 
     $main->savePost([
