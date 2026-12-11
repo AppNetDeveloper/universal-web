@@ -29,13 +29,13 @@ foreach (mcp_tools() as $toolName => $tool) {
     <label><?= te('Nombre') ?><input type="text" name="name" required maxlength="80" placeholder="<?= te('Claude Code de Marta') ?>"></label>
     <fieldset><legend><?= te('Permisos') ?></legend>
       <?php foreach (TOKEN_SCOPES as $k => $label): ?>
-        <label class="check"><input type="checkbox" name="scopes[]" value="<?= e($k) ?>" <?= $k === 'read' ? 'checked' : '' ?>> <b><?= e($k) ?></b> — <?= te($label) ?></label>
+        <label class="check"><input type="checkbox" name="scopes[]" value="<?= e($k) ?>" <?= $k === 'read' ? 'checked' : '' ?>> <span><b><?= e($k) ?></b> — <?= te($label) ?></span></label>
       <?php endforeach; ?>
     </fieldset>
     <?php if ($role === 'super'): ?>
     <fieldset><legend><?= te('Alcance') ?></legend>
-      <label class="check"><input type="radio" name="target" value="site" checked> <b><?= te('Solo esta web') ?></b> — <?= e($svc->site['name']) ?></label>
-      <label class="check"><input type="radio" name="target" value="global"> <?= th('<b>Global</b> — todas las webs (la IA elige la web con el parámetro <code>site</code>)') ?></label>
+      <label class="check"><input type="radio" name="target" value="site" checked> <span><b><?= te('Solo esta web') ?></b> — <?= e($svc->site['name']) ?></span></label>
+      <label class="check"><input type="radio" name="target" value="global"> <span><?= th('<b>Global</b> — todas las webs (la IA elige la web con el parámetro <code>site</code>)') ?></span></label>
     </fieldset>
     <?php else: ?>
     <p class="muted"><?= th('El token servirá solo para <b>{name}</b>.', ['name' => $svc->site['name']]) ?></p>
