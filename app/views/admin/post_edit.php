@@ -2,7 +2,7 @@
 $isNew = !$post['id'];
 $seoVals = $post['seo'];
 $pub = $post['published_at'] ? str_replace(' ', 'T', substr((string) $post['published_at'], 0, 16)) : ''; ?>
-<div class="page-head"><h1><?= te($isNew ? 'Nueva entrada' : 'Editar entrada') ?> <?= $isNew ? '' : adm_state_badge($post['state']) ?></h1>
+<div class="page-head"><h1><?= te($isNew ? (!empty($from) ? 'Traducir entrada' : 'Nueva entrada') : 'Editar entrada') ?> <?= $isNew ? '' : adm_state_badge($post['state']) ?></h1>
   <div class="actions">
   <?php if (!$isNew): ?><a class="btn" target="_blank" rel="noopener" href="<?= e($post['state'] !== 'published' ? draft_preview_href($svc->site, $post['url']) : $post['url']) ?>"><?= te('Vista previa') ?> <?= adm_icon('ext') ?></a><?php endif; ?>
   </div></div>

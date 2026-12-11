@@ -61,6 +61,8 @@ return [
     'Detalles' => 'Details',
     'Nueva entrada' => 'New post',
     'Nueva página' => 'New page',
+    'Traducir página' => 'Translate page',
+    'Traducir entrada' => 'Translate post',
     'Entradas publicadas' => 'Published posts',
     'Borradores' => 'Drafts',
     'Mensajes sin leer' => 'Unread messages',

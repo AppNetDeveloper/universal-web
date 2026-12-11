@@ -61,6 +61,8 @@ return [
     'Detalles' => 'Detalii',
     'Nueva entrada' => 'Articol nou',
     'Nueva página' => 'Pagină nouă',
+    'Traducir página' => 'Tradu pagina',
+    'Traducir entrada' => 'Tradu articolul',
     'Entradas publicadas' => 'Articole publicate',
     'Borradores' => 'Ciorne',
     'Mensajes sin leer' => 'Mesaje necitite',

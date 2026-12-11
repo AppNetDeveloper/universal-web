@@ -456,7 +456,7 @@ function adm_page_edit(array $c): void
         $b = json_decode((string) ($old['blocks'] ?? '[]'), true);
         if (is_array($b)) $page['blocks'] = $b;
     }
-    adm_render('page_edit', $c, ['title' => $id ? 'Editar página' : 'Nueva página', 'page' => $page, 'schema' => block_types(), 'from' => $from,
+    adm_render('page_edit', $c, ['title' => $id ? 'Editar página' : ($from ? 'Traducir página' : 'Nueva página'), 'page' => $page, 'schema' => block_types(), 'from' => $from,
         'translations' => $page['slug'] !== '' ? $svc->translations('pages', $page['slug']) : []]);
 }
 
@@ -529,7 +529,7 @@ function adm_post_edit(array $c): void
         $post['published_at'] = (string) ($old['published_at'] ?? '');
         $post['seo'] = sanitize_seo(['title' => $old['seo_title'] ?? '', 'description' => $old['seo_description'] ?? '', 'image' => $old['seo_image'] ?? '', 'noindex' => isset($old['seo_noindex'])]);
     }
-    adm_render('post_edit', $c, ['title' => $id ? 'Editar entrada' : 'Nueva entrada', 'post' => $post, 'from' => $from,
+    adm_render('post_edit', $c, ['title' => $id ? 'Editar entrada' : ($from ? 'Traducir entrada' : 'Nueva entrada'), 'post' => $post, 'from' => $from,
         'translations' => $post['slug'] !== '' ? $svc->translations('posts', $post['slug']) : []]);
 }
 

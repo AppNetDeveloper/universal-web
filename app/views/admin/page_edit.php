@@ -2,7 +2,7 @@
 $isNew = !$page['id'];
 $seoVals = $page['seo'];
 $schema = t_walk($schema, ['label', 'description']); ?>
-<div class="page-head"><h1><?= te($isNew ? 'Nueva página' : 'Editar página') ?></h1>
+<div class="page-head"><h1><?= te($isNew ? (!empty($from) ? 'Traducir página' : 'Nueva página') : 'Editar página') ?></h1>
   <div class="actions">
   <?php if (!$isNew): ?><a class="btn" target="_blank" rel="noopener" href="<?= e($page['status'] === 'draft' ? draft_preview_href($svc->site, $page['url']) : $page['url']) ?>"><?= te('Ver') ?> <?= adm_icon('ext') ?></a><?php endif; ?>
   </div></div>
