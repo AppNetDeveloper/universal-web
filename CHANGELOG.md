@@ -2,6 +2,15 @@
 
 ## [Sin publicar]
 
+## [0.5.7] — 2026-12
+
+### `page_patch` por MCP, más tolerante
+- **Entiende los nombres que un agente escribe de forma natural**: `add`/`append`/`create`/`push` valen por `insert`,
+  `remove`/`del` por `delete` y `set`/`edit`/`patch`/`modify` por `update`; `at`/`position`/`pos` valen por `index`; y
+  una operación suelta (sin la lista `ops`) se acepta como lista de una. La respuesta dice en `notes` qué se entendió.
+- **Operación desconocida**: el error explica cuáles valen, con un ejemplo, y que no se ha cambiado nada (visto en una
+  web de Bootik: el agente repetía `add` sin saber por qué fallaba).
+
 ### Textos del panel y del manual
 - **GEO**: «Falta el dirección de contacto» pasa a «Falta **la** dirección de contacto». Cada dato de contacto lleva
   ya su frase entera (dirección, teléfono, email), en español, inglés y rumano.

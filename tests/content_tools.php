@@ -291,5 +291,20 @@ ok('perfil: email de otra cuenta rechazado', $err(fn() => user_update_profile($u
 ok('perfil: email no válido rechazado', $err(fn() => user_update_profile($ua, 'A', 'no-es-email')) !== '');
 ok('sesión fallida: no guarda contraseñas', adm_safe_post(['current' => 'a', 'new' => 'b', 'confirm' => 'c', 'confirm_password' => 'd', 'email' => 'e']) === ['email' => 'e']);
 
+// Nombres «casi buenos» (Bootik, 11-dic: 14 llamadas con op 'add' y otras con la operación suelta, sin 'ops'):
+// se entienden, se aplican y la respuesta dice cómo se leyó cada cosa.
+$call('page_save', ['slug' => 'alias', 'title' => 'Alias', 'status' => 'draft', 'blocks' => [['type' => 'text', 'data' => ['title' => 'Base', 'body' => 'Texto de base.']]]]);
+$antes = count($call('page_get', ['slug' => 'alias'])['page']['blocks']);
+$r = $call('page_patch', ['slug' => 'alias', 'ops' => [['op' => 'add', 'block' => ['type' => 'text', 'data' => ['title' => 'Alias', 'body' => 'Uno.']]]]]);
+$cuantos = fn() => count($call('page_get', ['slug' => 'alias'])['page']['blocks']);
+ok('page_patch entiende add como insert y lo dice', empty($r['_error']) && $cuantos() === $antes + 1 && str_contains(json_encode($r['notes'] ?? [], JSON_UNESCAPED_UNICODE), "'add'"), json_encode($r));
+$r = $call('page_patch', ['slug' => 'alias', 'op' => 'remove', 'at' => $antes]);
+ok('page_patch acepta la operación suelta, remove y at', empty($r['_error']) && $cuantos() === $antes && count($r['notes'] ?? []) >= 2, json_encode($r));
+$r = $call('page_patch', ['slug' => 'alias', 'ops' => [['op' => 'explota', 'index' => 0]]]);
+ok('page_patch op desconocida: qué recibió, qué vale y que no se hizo nada', str_contains($r['_error'] ?? '', "'explota'") && str_contains($r['_error'], 'insert') && str_contains($r['_error'], 'No se ha cambiado nada'), json_encode($r));
+ok('page_patch con op desconocida no toca la página', $cuantos() === $antes);
+$r = $call('page_patch', ['slug' => 'alias']);
+ok('page_patch sin ops ni op sigue pidiendo ops', str_contains($r['_error'] ?? '', "'ops'"), json_encode($r));
+
 echo $fails ? "\n$fails fallo(s)\n" : "\nTodo bien\n";
 exit($fails ? 1 : 0);
