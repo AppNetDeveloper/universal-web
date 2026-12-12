@@ -211,7 +211,9 @@ function mcp_tools(): array
                     'to' => ['type' => 'integer', 'description' => 'move: nueva posición'],
                 ], ['op'])],
             ], ['slug', 'ops']),
+            'normalize' => 'mcp_patch_normalize',
             'handler' => function (SiteService $s, array $a) {
+                $notes = (array) ($a['_notes'] ?? []);
                 $cur = $s->page(slugify((string) $a['slug'])) ?? throw new UwError("No existe la página '{$a['slug']}' en este idioma (page_list)");
                 mcp_require_publish($cur['status'], null);
                 $blocks = array_values(array_map(fn($b) => ['type' => $b['type'], 'data' => $b['data']], $cur['blocks']));
@@ -249,7 +251,7 @@ function mcp_tools(): array
                             array_splice($blocks, $to, 0, [$b]);
                             break;
                         default:
-                            throw new UwError("ops[$n]: op debe ser update, replace, insert, delete o move");
+                            throw new UwError("ops[$n]: op '$kind' no vale. Vale: update (cambia campos de data), replace (sustituye el bloque por block), insert (añade block), delete (quita el bloque) o move (lo lleva a 'to'). Ejemplo: {\"op\": \"insert\", \"index\": 1, \"block\": {\"type\": \"text\", \"data\": {…}}}. No se ha cambiado nada.");
                     }
                 }
                 // Los *_html de page_get son de solo lectura: se quitan antes de validar
@@ -258,7 +260,7 @@ function mcp_tools(): array
                     return $b;
                 }, $blocks);
                 $page = $s->savePage(['blocks' => $blocks], (int) $cur['id']);
-                return ['blocks' => mcp_blocks_summary($page['blocks']), 'check' => content_quick_check($s, 'page', $page)];
+                return ['blocks' => mcp_blocks_summary($page['blocks']), 'check' => content_quick_check($s, 'page', $page)] + ($notes ? ['notes' => $notes] : []);
             },
         ],
         'page_history' => [
@@ -720,6 +722,52 @@ function mcp_guard_shrink(array $cur, array $a, array $fields): void
  * con lentes 18-oct). Solo esto: números y booleanos se convierten bien y algunos clientes los
  * mandan así.
  */
+/**
+ * page_patch con nombres «casi buenos»: se entienden y la respuesta lo dice en `notes` (Bootik, 11-dic: 14 llamadas
+ * con op 'add' y otras con la operación suelta, sin 'ops'). Solo sinónimos sin duda posible; lo demás sigue siendo
+ * un error que explica qué vale. No cambia ninguna llamada bien escrita.
+ */
+function mcp_patch_normalize(array $a): array
+{
+    $notes = [];
+    $opKeys = ['op', 'index', 'at', 'position', 'pos', 'data', 'block', 'to'];
+    if (!isset($a['ops']) && isset($a['op'])) {
+        $a['ops'] = [array_intersect_key($a, array_flip($opKeys))];
+        $a = array_diff_key($a, array_flip($opKeys));
+        $notes[] = "La operación venía suelta: la he leído como ops = [ {…} ] (ops es siempre una lista)";
+    }
+    if (isset($a['ops']) && is_array($a['ops'])) {
+        if ($a['ops'] && !array_is_list($a['ops']) && isset($a['ops']['op'])) {
+            $a['ops'] = [$a['ops']];
+            $notes[] = 'ops era un solo objeto: lo he leído como una lista de una operación';
+        }
+        $alias = ['add' => 'insert', 'append' => 'insert', 'create' => 'insert', 'push' => 'insert', 'remove' => 'delete', 'del' => 'delete',
+            'set' => 'update', 'edit' => 'update', 'patch' => 'update', 'modify' => 'update'];
+        foreach ($a['ops'] as $n => $op) {
+            if (!is_array($op)) continue;
+            $kind = strtolower(trim((string) ($op['op'] ?? '')));
+            if (isset($alias[$kind])) {
+                $notes[] = "ops[$n]: he leído op '{$op['op']}' como '{$alias[$kind]}'";
+                $op['op'] = $alias[$kind];
+            } elseif ($kind !== '' && $kind !== ($op['op'] ?? '')) {
+                $op['op'] = $kind;
+            }
+            if (!isset($op['index'])) {
+                foreach (['at', 'position', 'pos'] as $k) {
+                    if (isset($op[$k]) && is_numeric($op[$k])) {
+                        $op['index'] = (int) $op[$k];
+                        $notes[] = "ops[$n]: he leído '$k' como index";
+                        break;
+                    }
+                }
+            }
+            $a['ops'][$n] = $op;
+        }
+    }
+    if ($notes) $a['_notes'] = $notes;
+    return $a;
+}
+
 function mcp_check_string_args(array $schema, array $args): void
 {
     foreach ($schema['properties'] ?? [] as $k => $p) {
@@ -918,6 +966,7 @@ function mcp_call(string $name, array $args): array
                     ? "$name requiere que el dueño del token sea {$tool['role']} de la web"
                     : "Este token no tiene el permiso '{$tool['scope']}' necesario para $name");
             }
+            if (isset($tool['normalize'])) $args = ($tool['normalize'])($args);
             foreach ($tool['inputSchema']['required'] ?? [] as $req) {
                 if (!isset($args[$req]) || $args[$req] === '') throw new UwError("Falta el parámetro obligatorio '$req'");
             }
