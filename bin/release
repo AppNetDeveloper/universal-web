@@ -219,7 +219,9 @@ function uw_gateway_sign(array $cfg, array $datos, string $pubRaw, callable $fai
         $error = is_array($j) ? $clean($j['error'] ?? '', 60) : '';
         $dice = $frase !== '' ? " El gateway dice: «{$frase}»" : ' No se ha firmado nada.';
         if ($status === 401) $fail('el gateway no acepta el token de la bóveda (¿dado de baja o fichero equivocado?). No se ha firmado nada.');
-        if ($status === 403) $fail("la bóveda del gateway no tiene ninguna ventana abierta con la clave de firma de Universal Web: pide a Liviu que abra una.$dice");
+        // Solo estos códigos del gateway significan «no hay ventana con la clave» (docs/BOVEDA.md §6, boveda_ventana.usar);
+        // cualquier otro 403 (varios_secretos, consumidor_revocado…) se cuenta con su código y su frase.
+        if ($status === 403 && in_array($error, ['ventana_cerrada', 'no_elegido'], true)) $fail("la bóveda del gateway no tiene ninguna ventana abierta con la clave de firma de Universal Web: pide a Liviu que abra una.$dice");
         if ($status >= 300 && $status < 400) $fail("el gateway respondió con una redirección (HTTP $status): no se sigue. No se ha firmado nada.");
         $fail("el gateway no firmó (HTTP $status" . ($error !== '' ? ", $error" : '') . ").$dice");
     }

@@ -136,6 +136,16 @@ foreach (['403' => 'ventana', '401' => 'token', '500' => 'HTTP 500', '429' => 'H
     if ($mode === '302') ok('302: no sigue la redirección', count($requests()) === 1);
 }
 
+// Un 403 que no es falta de ventana (dos claves de UW, consumidor dado de baja…) no dice «pide una ventana»
+foreach (['varios_secretos', 'consumidor_revocado', 'boveda_muerta'] as $code) {
+    $reset("403:$code");
+    [$rc, $o, $e] = $release("$T/c-$code", $gwEnv);
+    ok("403 $code: no dice que falte la ventana y da su código y frase", $rc === 1 && !str_contains($e, 'abra una') && str_contains($e, $code) && str_contains($e, "Rechazo de la bóveda ($code)") && $empty("$T/c-$code"), $e);
+}
+$reset('403:no_elegido');
+[$rc, $o, $e] = $release("$T/c-no_elegido", $gwEnv);
+ok('403 no_elegido: sí es falta de ventana con la clave', $rc === 1 && str_contains($e, 'abra una'), $e);
+
 // ---------------------------------------------------------------- token y opciones
 $reset();
 chmod($tokFile, 0644);
