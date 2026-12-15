@@ -73,8 +73,8 @@ del repositorio, en `/root/.config/universal-web-release/`, con permisos 600), `
 Sin la clave en esta máquina: `UW_FIRMAR_POR_GATEWAY=1 php bin/release` firma en la bóveda del gateway de BionicAdri (hace
 falta una ventana abierta; token de consumidor en `GW_BOVEDA_TOKEN_FILE`, por defecto
 `/root/.config/adri-boveda/agente-adri.token`, permisos 600). Cada versión nueva pide además
-un toque de la llave física: la orden enseña un enlace y espera; comprueba en la página la versión y la huella y apruébalo
-(5 minutos). Sin ventana, si se rechaza o caduca, o con cualquier fallo no se escribe nada en `dist/`.
+un toque de la llave física: la orden enseña un enlace y los datos que se firman (huella, tamaño, PHP mínimo, huella de las notas)
+y espera; apruébalo (5 minutos) solo si la página enseña lo mismo. Si esa versión ya se firmó con otras notas, lo dice y para. Sin ventana, si se rechaza o caduca, o con cualquier fallo no se escribe nada en `dist/`.
 
 ### Avanzado
 

@@ -130,6 +130,7 @@ if ($gw) {
     $datos = ['version' => $version, 'file' => $zipName, 'sha256' => $sha, 'size' => filesize($zipPath), 'min_php' => '8.1',
         'schema' => (int) ($sm[1] ?? 0), 'changelog' => mb_substr($changelog, 0, 20000), 'released_at' => gmdate('c')];
     [$payload, $sig, $nota] = uw_gateway_sign($gwCfg, $datos, $pubRaw, $fail);
+    if (function_exists('pcntl_async_signals')) foreach ([SIGINT, SIGTERM] as $s) pcntl_signal($s, SIG_DFL); // firmado: Ctrl+C, el de siempre
     if (!rename($zipPath, $zipFinal)) $fail("no puedo poner el zip en $zipFinal");
     $zipPath = $zipFinal;
     if ($nota !== '') echo "Nota: $nota\n";
@@ -224,6 +225,16 @@ function uw_gateway_wait_info(string $resp, string $base): ?array
     return [$id, $url, $cad];
 }
 
+/** Los datos que se firman, con las mismas palabras que la página de aprobación del gateway (para cotejarlos a ojo). */
+function uw_gateway_fields(array $d): string
+{
+    $n = substr(hash('sha256', $d['changelog']), 0, 12);
+    $lines = ["Versión: {$d['version']}", "Fichero: {$d['file']}", 'Huella del fichero: ' . substr($d['sha256'], 0, 12) . " (sha256 entero: {$d['sha256']})",
+        "Tamaño: {$d['size']} bytes", "PHP mínimo: {$d['min_php']}", "Esquema de datos: {$d['schema']}",
+        $d['changelog'] === '' ? "Notas: ninguna (huella $n)" : "Notas: huella $n, " . mb_strlen($d['changelog']) . ' caracteres'];
+    return '    ' . implode("\n    ", $lines) . "\n";
+}
+
 /**
  * El toque de la llave (solo versiones nuevas): enseña el enlace y repite la MISMA petición hasta que el gateway firme, la
  * rechace o caduque, con un máximo algo mayor que la vida de la solicitud (5 min). Mientras espera, un corte de red o un
@@ -237,8 +248,8 @@ function uw_gateway_touch(array $cfg, string $body, array $datos, string $resp, 
     $limit = fn(string $name, int $max): int => ctype_digit((string) getenv($name)) ? max(1, min($max, (int) getenv($name))) : $max;
     $pause = $limit('UW_FIRMA_INTERVALO_MS', 3000);
     $end = microtime(true) + $limit('UW_FIRMA_ESPERA_S', 330);
-    fwrite(STDERR, "Falta tocar la llave para firmar Universal Web {$datos['version']}.\n  Abre: {$info[1]}\n  Comprueba que la página enseña la huella "
-        . substr($datos['sha256'], 0, 12) . ' y apruébalo antes de las ' . date('H:i T', $info[2]) . ". Esperando…\n");
+    fwrite(STDERR, "Falta tocar la llave para firmar Universal Web {$datos['version']}.\n  Abre: {$info[1]}\n  Apruébalo antes de las " . date('H:i T', $info[2])
+        . " solo si la página enseña esto mismo:\n" . uw_gateway_fields($datos) . "  Esperando…\n");
     while (microtime(true) < $end) {
         usleep($pause * 1000);
         [$status, $resp, $errno] = uw_gateway_post($cfg, $body, $fail);
@@ -288,6 +299,10 @@ function uw_gateway_sign(array $cfg, array $datos, string $pubRaw, callable $fai
     $m = json_decode($msg, true);
     $expected = ['format' => 1, 'name' => 'universal-web'] + $datos;
     $same = is_array($m) && array_keys($m) === array_keys($expected);
+    if ($same && is_string($m['changelog']) && $m['changelog'] !== $datos['changelog'] && array_diff_key($m, ['changelog' => 1, 'released_at' => 1]) === array_diff_key($expected, ['changelog' => 1, 'released_at' => 1])) {
+        $h = fn(string $s): string => substr(hash('sha256', $s), 0, 12);
+        $fail("la versión {$datos['version']} ya se firmó con otras notas (huella {$h($m['changelog'])}; las de tu CHANGELOG.md: {$h($datos['changelog'])}). Esa firma no se cambia: si no la pediste tú, avisa a quien tiene la llave; para publicar tus notas, sube el número de versión. $no");
+    }
     foreach (array_keys($expected) as $k) if ($same && $k !== 'released_at' && $m[$k] !== $expected[$k]) $same = false;
     if (!$same || !is_string($m['released_at']) || !preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+00:00$/D', $m['released_at'])) {
         $fail("el gateway firmó un mensaje distinto del que tocaba (versión {$datos['version']}). $no");

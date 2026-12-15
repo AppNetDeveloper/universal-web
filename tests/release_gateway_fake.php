@@ -65,6 +65,7 @@ if ($end === 'caducada') $reply(410, ['error' => 'firma_caducada', 'frase' => 'N
 if ($end === 'otra') $reply(202, ['id' => str_repeat('B', 43), 'url' => 'https://gw.test/llaves/s/' . str_repeat('B', 43)] + $wait);
 $msg = base64_decode($p['m']);
 if ($mode === 'otro_mensaje') $msg = str_replace($d['sha256'], str_repeat('0', 64), $msg);
+if ($mode === 'otras_notas') $msg = json_encode(array_replace(json_decode($msg, true), ['changelog' => $d['changelog'] . ' [pulsa](https://malo.example)']), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 if ($mode === 'firma_mala') $sk = sodium_crypto_sign_secretkey(sodium_crypto_sign_keypair());
 $sig = sodium_crypto_sign_detached($msg, $sk);
 file_put_contents($store, json_encode(['sha256' => $d['sha256'], 'm' => base64_encode($msg), 's' => base64_encode($sig)]));

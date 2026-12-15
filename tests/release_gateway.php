@@ -108,6 +108,10 @@ $reqs = $requests();
 $datos = json_decode((string) ($reqs[0]['body'] ?? ''), true)['datos'] ?? [];
 ok('espera el toque repitiendo la MISMA petición', count($reqs) === 3 && count(array_unique(array_column($reqs, 'body'))) === 1);
 ok('enseña el enlace una vez, la versión y la huella', substr_count($e, 'https://gw.test/llaves/s/') === 1 && str_contains($e, $version) && str_contains($e, substr((string) ($datos['sha256'] ?? '?'), 0, 12)), $e);
+ok('enseña lo mismo que la página: PHP, tamaño, esquema y huella de las notas', str_contains($e, "PHP mínimo: {$datos['min_php']}\n")
+    && str_contains($e, "Tamaño: {$datos['size']} bytes\n") && str_contains($e, "Esquema de datos: {$datos['schema']}\n")
+    && str_contains($e, "Huella del fichero: " . substr($datos['sha256'], 0, 12) . " (sha256 entero: {$datos['sha256']})\n")
+    && str_contains($e, 'Notas: huella ' . substr(hash('sha256', $datos['changelog']), 0, 12) . ', ' . mb_strlen($datos['changelog']) . ' caracteres'), $e);
 ok('tipo uw_version y sin format/name', !isset($datos['format']) && !isset($datos['name']) && ($datos['file'] ?? '') === "universal-web-$version.zip");
 ok('Authorization: Bearer <token> (y solo en la cabecera)', ($reqs[0]['auth'] ?? '') === "Bearer $token" && !str_contains((string) ($reqs[0]['body'] ?? ''), $token));
 ok('el token no sale en la salida ni en dist/', $noToken($d1, $o, $e));
@@ -126,6 +130,13 @@ ok('repetición: se pidió con otra hora', $asked !== '' && $asked !== ($p1['rel
 ok('repetición: el sobre lleva la firma y la hora de la primera', $rc === 0 && ($env2['sig'] ?? '') === $env1['sig'] && ($p2['released_at'] ?? '') === $p1['released_at'], $o . $e);
 ok('repetición: lo dice', str_contains($o, $p1['released_at']), $o);
 ok('repetición: verifica con el verificador real', $verify($d2)[0] === 0);
+
+// El mismo zip ya firmado, pero con otras notas (alguien lo pidió antes cambiándolas): no se publica y se dice qué pasa
+$reset('otras_notas');
+[$rc, $o, $e] = $release("$T/d3", $gwEnv);
+ok('otras notas: dice que ya se firmó con otras notas y cuáles', $rc === 1 && str_contains($e, 'ya se firmó con otras notas')
+    && str_contains($e, substr(hash('sha256', $p1['changelog'] . ' [pulsa](https://malo.example)'), 0, 12)) && !str_contains($e, 'malo.example'), $o . $e);
+ok('otras notas: nada escrito', $empty("$T/d3"));
 
 // ---------------------------------------------------------------- fallos: nada escrito
 foreach (['403' => 'ventana', '401' => 'token', '500' => 'HTTP 500', '429' => 'HTTP 429', '302' => 'redirecci', 'basura' => 'forma',
@@ -156,6 +167,12 @@ if (function_exists('pcntl_async_signals') && trim((string) shell_exec('command 
     proc_close($p);
     clearstatcache();
     ok('Ctrl+C mientras espera: no queda nada en dist/', count($requests()) > 0 && $empty("$T/e-int"), implode(',', glob("$T/e-int/{,.}*", GLOB_BRACE) ?: []));
+    // Ya firmado, las señales vuelven a ser las de siempre: aquí se para (TERM) mientras escribe el sobre (una tubería que nadie lee)
+    $reset();
+    @mkdir("$T/e-sig", 0700);
+    posix_mkfifo("$T/e-sig/universal-web-$version.update.json", 0600);
+    [$rc, $o, $e] = run('timeout -k 3 -s TERM 3 ' . "$php " . escapeshellarg("$src/bin/release") . ' --src=' . escapeshellarg($src) . ' --out=' . escapeshellarg("$T/e-sig"), $gwEnv);
+    ok('parar después de firmar: termina y no dice «antes de firmar»', is_file("$T/e-sig/universal-web-$version.zip") && $rc === 124 && !str_contains($e, 'parado antes'), "rc=$rc $e");
 } else echo "--   Ctrl+C mientras espera: sin pcntl o sin «timeout», no se prueba\n";
 $reset('ok', 'corte');
 [$rc, $o, $e] = $release("$T/e-corte", $gwEnv);
