@@ -1,0 +1,165 @@
+<?php
+declare(strict_types=1);
+// Universal Web · Copyright (c) 2026 BionicAdri · Licencia BionicAdri 2.0 (ver LICENSE)
+//
+// bin/release con UW_FIRMAR_POR_GATEWAY=1: la bóveda del gateway firma (la clave privada no está en esta máquina).
+//   php tests/release_gateway.php        → código de salida 0 si todo pasa (sin base de datos; necesita libsodium, zip y curl)
+// Un gateway simulado (tests/release_gateway_fake.php con `php -S`) firma con un par DESECHABLE; la copia del código que
+// se publica lleva esa pública en UPDATE_PUBLIC_KEY y el paquete se comprueba con el verificador real
+// (update_verify_envelope de app/update.php). Cubre: firma correcta, repetición con otra hora, ventana cerrada, firma
+// mala, mensaje cambiado, redirección, token con permisos abiertos, token que nunca aparece, sin la opción = como antes.
+
+$repo = dirname(__DIR__);
+$T = sys_get_temp_dir() . '/uw-relgw-' . getmypid();
+@mkdir($T, 0700, true);
+$php = escapeshellarg(PHP_BINARY);
+$server = null;
+register_shutdown_function(function () use (&$server, $T) {
+    if (is_resource($server)) { proc_terminate($server); proc_close($server); }
+    exec('rm -rf ' . escapeshellarg($T));
+});
+
+$fails = 0;
+function ok(string $name, bool $cond, string $info = ''): void
+{
+    global $fails;
+    if (!$cond) $fails++;
+    printf("%s %-62s %s\n", $cond ? 'ok  ' : 'FAIL', $name, $cond ? '' : $info);
+}
+/** Ejecuta una orden; devuelve [código, stdout, stderr]. */
+function run(string $cmd, array $env = []): array
+{
+    $p = proc_open($cmd, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env + getenv());
+    $out = stream_get_contents($pipes[1]);
+    $err = stream_get_contents($pipes[2]);
+    fclose($pipes[1]); fclose($pipes[2]);
+    $rc = proc_close($p);
+    clearstatcache();
+    return [$rc, (string) $out, (string) $err];
+}
+
+foreach (['sodium_crypto_sign_keypair', 'curl_init'] as $f) if (!function_exists($f)) { echo "Falta $f: no se puede probar\n"; exit(1); }
+
+// Par desechable del «gateway» y copia del código con esa pública en UPDATE_PUBLIC_KEY
+$kp = sodium_crypto_sign_keypair();
+$testPub = base64_encode(sodium_crypto_sign_publickey($kp));
+$gwDir = "$T/gw";
+@mkdir($gwDir, 0700, true);
+file_put_contents("$gwDir/sk", base64_encode(sodium_crypto_sign_secretkey($kp)));
+$token = 'Tok_' . substr(strtr(base64_encode(random_bytes(40)), '+/', '-_'), 0, 39);
+file_put_contents("$gwDir/token", $token);
+$tokFile = "$T/boveda.token";
+file_put_contents($tokFile, "$token\n");
+chmod($tokFile, 0600);
+
+$src = "$T/src";
+exec('mkdir -p ' . escapeshellarg($src) . ' && git -C ' . escapeshellarg($repo) . ' ls-files --cached --others --exclude-standard -z | (cd ' . escapeshellarg($repo) . ' && xargs -0 cp -a --parents -t ' . escapeshellarg($src) . ')');
+$upd = (string) file_get_contents("$src/app/update.php");
+file_put_contents("$src/app/update.php", (string) preg_replace("/const UPDATE_PUBLIC_KEY = '[^']+';/", "const UPDATE_PUBLIC_KEY = '$testPub';", $upd));
+$version = trim((string) preg_replace("/.*const UW_VERSION = '([^']+)'.*/s", '$1', (string) file_get_contents("$src/app/core.php")));
+
+// Gateway simulado en un puerto libre de loopback
+$port = 0;
+for ($i = 0; $i < 20 && !$port; $i++) {
+    $try = random_int(20000, 60000);
+    $s = @stream_socket_server("tcp://127.0.0.1:$try");
+    if ($s) { fclose($s); $port = $try; }
+}
+$server = proc_open([PHP_BINARY, '-S', "127.0.0.1:$port", __DIR__ . '/release_gateway_fake.php'], [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pp, null, ['FAKE_GW_DIR' => $gwDir] + getenv());
+for ($i = 0; $i < 50; $i++) { $c = @fsockopen('127.0.0.1', $port); if ($c) { fclose($c); break; } usleep(100000); }
+
+$gwEnv = ['UW_FIRMAR_POR_GATEWAY' => '1', 'GW_BOVEDA_URL' => "http://127.0.0.1:$port", 'GW_BOVEDA_TOKEN_FILE' => $tokFile];
+$reset = function (string $mode = 'ok') use ($gwDir) {
+    foreach (glob("$gwDir/{signed-*,requests.log,mode}", GLOB_BRACE) as $f) unlink($f);
+    file_put_contents("$gwDir/mode", $mode);
+};
+$requests = fn() => is_file("$gwDir/requests.log") ? array_map(fn($l) => json_decode($l, true), file("$gwDir/requests.log", FILE_IGNORE_NEW_LINES)) : [];
+$release = fn(string $out, array $env = [], string $extra = '') => run("$php " . escapeshellarg("$src/bin/release") . ' --src=' . escapeshellarg($src) . ' --out=' . escapeshellarg($out) . " $extra", $env);
+/** Lo comprueba el verificador real del panel (app/update.php de la copia), en otro proceso. */
+$verify = function (string $dist) use ($php, $src, $version): array {
+    $code = 'require ' . var_export("$src/app/core.php", true) . '; require ' . var_export("$src/app/update.php", true) . ';'
+        . '$m = update_verify_envelope((string) file_get_contents(' . var_export("$dist/universal-web-$version.update.json", true) . '));'
+        . 'echo json_encode($m);';
+    [$rc, $o, $e] = run("$php -r " . escapeshellarg($code));
+    return [$rc, json_decode($o, true), $e];
+};
+$noToken = function (string $dist, string ...$texts) use ($token): bool {
+    foreach ($texts as $t) if (str_contains($t, $token)) return false;
+    foreach (glob("$dist/*") ?: [] as $f) if (str_contains((string) file_get_contents($f), $token)) return false;
+    return true;
+};
+$empty = fn(string $dist) => !is_dir($dist) || (glob("$dist/{,.}*[!.]*", GLOB_BRACE) ?: []) === [];
+
+// ---------------------------------------------------------------- firma correcta
+$reset();
+$d1 = "$T/d1";
+[$rc, $o, $e] = $release($d1, $gwEnv);
+ok('con UW_FIRMAR_POR_GATEWAY firma el gateway', $rc === 0 && is_file("$d1/universal-web-$version.update.json"), $o . $e);
+[$vrc, $m, $ve] = $verify($d1);
+ok('el verificador real (update_verify_envelope) acepta el sobre', $vrc === 0 && ($m['version'] ?? '') === $version, $ve);
+ok('el sha256 y el tamaño firmados son los del zip', ($m['sha256'] ?? '') === hash_file('sha256', "$d1/universal-web-$version.zip") && ($m['size'] ?? 0) === filesize("$d1/universal-web-$version.zip"));
+ok('format y name los pone el gateway y llegan', ($m['format'] ?? 0) === 1 && ($m['name'] ?? '') === 'universal-web');
+$env1 = json_decode((string) file_get_contents("$d1/universal-web-$version.update.json"), true);
+ok('public_key del sobre = la de UPDATE_PUBLIC_KEY', ($env1['public_key'] ?? '') === $testPub);
+ok('instaladores de un archivo: universal-web.zip y .sha256', is_file("$d1/universal-web.zip") && is_file("$d1/universal-web.zip.sha256") && is_file("$d1/universal-web-$version.zip.sha256"));
+$reqs = $requests();
+$datos = json_decode((string) ($reqs[0]['body'] ?? ''), true)['datos'] ?? [];
+ok('una sola petición, con tipo uw_version y sin format/name', count($reqs) === 1 && !isset($datos['format']) && !isset($datos['name']) && ($datos['file'] ?? '') === "universal-web-$version.zip");
+ok('Authorization: Bearer <token> (y solo en la cabecera)', ($reqs[0]['auth'] ?? '') === "Bearer $token" && !str_contains((string) ($reqs[0]['body'] ?? ''), $token));
+ok('el token no sale en la salida ni en dist/', $noToken($d1, $o, $e));
+ok('no quedan temporales en dist/', glob("$d1/.*part*") === [] && glob("$d1/*.part") === []);
+file_put_contents("$T/peticion-uw.json", (string) ($reqs[0]['body'] ?? ''));
+
+// ---------------------------------------------------------------- repetición: misma versión, otra hora → la firma original
+sleep(1);
+$d2 = "$T/d2";
+[$rc, $o, $e] = $release($d2, $gwEnv);
+$env2 = json_decode((string) @file_get_contents("$d2/universal-web-$version.update.json"), true);
+$p1 = json_decode((string) base64_decode($env1['payload']), true);
+$p2 = json_decode((string) base64_decode((string) ($env2['payload'] ?? '')), true);
+$asked = json_decode((string) ($requests()[1]['body'] ?? ''), true)['datos']['released_at'] ?? '';
+ok('repetición: se pidió con otra hora', $asked !== '' && $asked !== ($p1['released_at'] ?? ''));
+ok('repetición: el sobre lleva la firma y la hora de la primera', $rc === 0 && ($env2['sig'] ?? '') === $env1['sig'] && ($p2['released_at'] ?? '') === $p1['released_at'], $o . $e);
+ok('repetición: lo dice', str_contains($o, $p1['released_at']), $o);
+ok('repetición: verifica con el verificador real', $verify($d2)[0] === 0);
+
+// ---------------------------------------------------------------- fallos: nada escrito
+foreach (['403' => 'ventana', '401' => 'token', '500' => 'HTTP 500', '429' => 'HTTP 429', '302' => 'redirecci', 'basura' => 'forma',
+          'firma_mala' => 'NO verifica', 'otro_mensaje' => 'distinto'] as $mode => $says) {
+    $mode = (string) $mode;
+    $reset($mode);
+    $d = "$T/f-$mode";
+    [$rc, $o, $e] = $release($d, $gwEnv);
+    ok("$mode: sale con error y lo explica", $rc === 1 && str_contains($e, $says), trim($o . $e));
+    ok("$mode: no escribe nada en dist/", $empty($d), implode(',', glob("$d/{,.}*", GLOB_BRACE) ?: []));
+    ok("$mode: el token no aparece", $noToken($d, $o, $e));
+    if ($mode === '302') ok('302: no sigue la redirección', count($requests()) === 1);
+}
+
+// ---------------------------------------------------------------- token y opciones
+$reset();
+chmod($tokFile, 0644);
+[$rc, $o, $e] = $release("$T/t1", $gwEnv);
+ok('token legible por otros: no se envía', $rc === 1 && $requests() === [] && str_contains($e, '600') && $empty("$T/t1"), $e);
+chmod($tokFile, 0600);
+file_put_contents("$T/pem.token", "-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEI\n-----END PRIVATE KEY-----\n");
+chmod("$T/pem.token", 0600);
+[$rc, $o, $e] = $release("$T/t2", ['GW_BOVEDA_TOKEN_FILE' => "$T/pem.token"] + $gwEnv);
+ok('fichero que no es un token: no se envía ni se enseña', $rc === 1 && $requests() === [] && !str_contains($e, 'BEGIN'), $e);
+[$rc, $o, $e] = $release("$T/t3", ['GW_BOVEDA_URL' => "http://gw.example"] + $gwEnv);
+ok('http fuera de esta máquina: no se envía', $rc === 1 && $requests() === [] && str_contains($e, 'https'), $e);
+foreach (['--key=/nope.key', '--other-key', '--init-key'] as $flag) {
+    [$rc, $o, $e] = $release("$T/t4", $gwEnv, $flag);
+    ok("con el gateway, $flag es un error", $rc === 1 && $requests() === [] && str_contains($e, 'UW_FIRMAR_POR_GATEWAY'), $e);
+}
+
+// ---------------------------------------------------------------- sin la opción: como siempre (clave local)
+$reset();
+$keyFile = "$T/test.key";
+file_put_contents($keyFile, base64_encode(sodium_crypto_sign_secretkey($kp)) . "\n");
+chmod($keyFile, 0600);
+[$rc, $o, $e] = $release("$T/local", ['UW_FIRMAR_POR_GATEWAY' => ''], '--key=' . escapeshellarg($keyFile));
+ok('sin la opción firma la clave local y no llama al gateway', $rc === 0 && $requests() === [] && $verify("$T/local")[0] === 0, $o . $e);
+
+echo $fails ? "\n$fails fallos\n" : "\nTodo bien\n";
+exit($fails ? 1 : 0);

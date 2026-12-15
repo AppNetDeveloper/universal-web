@@ -70,6 +70,9 @@ paquete e instala PHP-FPM + Caddy con HTTPS automático.
 `universal-web-<versión>.zip`, su sobre firmado `universal-web-<versión>.update.json` (ed25519; la clave privada vive fuera
 del repositorio, en `/root/.config/universal-web-release/`, con permisos 600), `universal-web.zip` y los `.sha256`. Sube esos
 5 ficheros más `deploy/instalar-vps.sh` a la release `v<versión>` de GitHub.
+Sin la clave en esta máquina: `UW_FIRMAR_POR_GATEWAY=1 php bin/release` firma en la bóveda del gateway de BionicAdri (hace
+falta una ventana abierta; token de consumidor en `GW_BOVEDA_TOKEN_FILE`, por defecto
+`/root/.config/adri-boveda/agente-adri.token`, permisos 600). Sin ventana o con cualquier fallo no se escribe nada en `dist/`.
 
 ### Avanzado
 
