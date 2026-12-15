@@ -76,7 +76,11 @@ $reset = function (string $mode = 'ok', string $end = 'aprobada') use ($gwDir) {
     file_put_contents("$gwDir/mode", $mode);
 };
 $requests = fn() => is_file("$gwDir/requests.log") ? array_map(fn($l) => json_decode($l, true), file("$gwDir/requests.log", FILE_IGNORE_NEW_LINES)) : [];
-$release = fn(string $out, array $env = [], string $extra = '') => run("$php " . escapeshellarg("$src/bin/release") . ' --src=' . escapeshellarg($src) . ' --out=' . escapeshellarg($out) . " $extra", $env);
+$release = function (string $out, array $env = [], string $extra = '') use ($php, $src): array {
+    // Sin el gateway y sin --key, bin/release abriría la clave de publicación de verdad: aquí no se deja llegar a eso
+    if (($env['UW_FIRMAR_POR_GATEWAY'] ?? '') !== '1' && !str_starts_with($extra, '--key=')) throw new LogicException('prueba sin gateway y sin --key');
+    return run("$php " . escapeshellarg("$src/bin/release") . ' --src=' . escapeshellarg($src) . ' --out=' . escapeshellarg($out) . " $extra", $env);
+};
 /** Lo comprueba el verificador real del panel (app/update.php de la copia), en otro proceso. */
 $verify = function (string $dist) use ($php, $src, $version): array {
     $code = 'require ' . var_export("$src/app/core.php", true) . '; require ' . var_export("$src/app/update.php", true) . ';'
@@ -167,16 +171,37 @@ if (function_exists('pcntl_async_signals') && trim((string) shell_exec('command 
     proc_close($p);
     clearstatcache();
     ok('Ctrl+C mientras espera: no queda nada en dist/', count($requests()) > 0 && $empty("$T/e-int"), implode(',', glob("$T/e-int/{,.}*", GLOB_BRACE) ?: []));
-    // Ya firmado, las señales vuelven a ser las de siempre: aquí se para (TERM) mientras escribe el sobre (una tubería que nadie lee)
+    // Ya firmado, las señales vuelven a ser las de siempre: aquí se para (TERM) mientras escribe la copia para los instaladores (una tubería que nadie lee)
     $reset();
     @mkdir("$T/e-sig", 0700);
-    posix_mkfifo("$T/e-sig/universal-web-$version.update.json", 0600);
+    posix_mkfifo("$T/e-sig/universal-web.zip", 0600);
     [$rc, $o, $e] = run('timeout -k 3 -s TERM 3 ' . "$php " . escapeshellarg("$src/bin/release") . ' --src=' . escapeshellarg($src) . ' --out=' . escapeshellarg("$T/e-sig"), $gwEnv);
     ok('parar después de firmar: termina y no dice «antes de firmar»', is_file("$T/e-sig/universal-web-$version.zip") && $rc === 124 && !str_contains($e, 'parado antes'), "rc=$rc $e");
 } else echo "--   Ctrl+C mientras espera: sin pcntl o sin «timeout», no se prueba\n";
 $reset('ok', 'corte');
 [$rc, $o, $e] = $release("$T/e-corte", $gwEnv);
 ok('un 503 mientras espera no pierde la solicitud', $rc === 0 && $verify("$T/e-corte")[0] === 0, $o . $e);
+
+// Firmada pero no se puede escribir algo de dist/ (una carpeta ocupa el sitio; a root no le paran los permisos)
+foreach (["universal-web-$version.zip", "universal-web-$version.update.json", 'universal-web.zip', 'universal-web.zip.sha256', "universal-web-$version.zip.sha256"] as $n) {
+    $reset();
+    $d = "$T/w-$n";
+    @mkdir("$d/$n", 0700, true);
+    [$rc, $o, $e] = $release($d, $gwEnv);
+    ok("no se puede escribir $n: error y no dice «firmada»", $rc === 1 && !str_contains($o, "Versión $version firmada") && str_contains($e, 'no se pudo escribir')
+        && str_contains($e, 'la firma será la misma') && glob("$d/{,.}*.part", GLOB_BRACE) === [], "rc=$rc $o$e");
+    rmdir("$d/$n");
+    [$rc, $o, $e] = $release($d, $gwEnv);
+    ok("  y al repetir la orden sale bien", $rc === 0 && $verify($d)[0] === 0, $o . $e);
+}
+$reset();
+[$rc, $o, $e] = $release('/proc/uw-no-existe', $gwEnv);
+ok('carpeta de salida imposible: ni se pide la firma', $rc === 1 && $requests() === [] && str_contains($e, 'no puedo crear el zip'), "rc=$rc $o$e");
+
+// La frase del gateway no puede mandar órdenes a la terminal: U+009B (CSI de 8 bits) sale como un espacio
+$reset('c1');
+[$rc, $o, $e] = $release("$T/c1", $gwEnv);
+ok('U+009B en la frase del gateway → espacio', $rc === 1 && str_contains($e, 'Antes 2Jdespués') && !str_contains($e, "\u{9b}"), bin2hex($e));
 
 // Un 403 que no es falta de ventana (dos claves de UW, consumidor dado de baja…) no dice «pide una ventana»
 foreach (['varios_secretos', 'consumidor_revocado', 'boveda_muerta'] as $code) {
@@ -200,6 +225,10 @@ chmod("$T/pem.token", 0600);
 ok('fichero que no es un token: no se envía ni se enseña', $rc === 1 && $requests() === [] && !str_contains($e, 'BEGIN'), $e);
 [$rc, $o, $e] = $release("$T/t3", ['GW_BOVEDA_URL' => "http://gw.example"] + $gwEnv);
 ok('http fuera de esta máquina: no se envía', $rc === 1 && $requests() === [] && str_contains($e, 'https'), $e);
+foreach (['http://u:secreto@gw.example', 'ftp://u:secreto@gw.example'] as $url) {
+    [$rc, $o, $e] = $release("$T/t3", ['GW_BOVEDA_URL' => $url] + $gwEnv);
+    ok("la contraseña de la dirección no se imprime ($url)", $rc === 1 && $requests() === [] && !str_contains($o . $e, 'secreto') && str_contains($e, 'gw.example'), $e);
+}
 foreach (['--key=/nope.key', '--other-key', '--init-key'] as $flag) {
     [$rc, $o, $e] = $release("$T/t4", $gwEnv, $flag);
     ok("con el gateway, $flag es un error", $rc === 1 && $requests() === [] && str_contains($e, 'UW_FIRMAR_POR_GATEWAY'), $e);
@@ -212,6 +241,9 @@ file_put_contents($keyFile, base64_encode(sodium_crypto_sign_secretkey($kp)) . "
 chmod($keyFile, 0600);
 [$rc, $o, $e] = $release("$T/local", ['UW_FIRMAR_POR_GATEWAY' => ''], '--key=' . escapeshellarg($keyFile));
 ok('sin la opción firma la clave local y no llama al gateway', $rc === 0 && $requests() === [] && $verify("$T/local")[0] === 0, $o . $e);
+mkdir("$T/local2/universal-web.zip", 0700, true);
+[$rc, $o, $e] = $release("$T/local2", ['UW_FIRMAR_POR_GATEWAY' => ''], '--key=' . escapeshellarg($keyFile));
+ok('clave local y no se puede escribir: error, sin prometer la misma firma', $rc === 1 && str_contains($e, 'no se pudo escribir') && !str_contains($e, 'será la misma'), "rc=$rc $o$e");
 
 echo $fails ? "\n$fails fallos\n" : "\nTodo bien\n";
 exit($fails ? 1 : 0);

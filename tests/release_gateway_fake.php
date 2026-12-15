@@ -28,6 +28,7 @@ if ($mode === '401' || !hash_equals("Bearer $token", $auth)) $reply(401, ['error
 if ($mode === '403') $reply(403, ['error' => 'ventana_cerrada', 'frase' => 'La bóveda está cerrada para firmar con Universal Web: no hay ninguna ventana abierta con su clave de firma. Pide abrirla desde el panel. No se ha firmado nada.']);
 if (str_starts_with($mode, '403:')) $reply(403, ['error' => substr($mode, 4), 'frase' => 'Rechazo de la bóveda (' . substr($mode, 4) . '). No se ha firmado nada.']);
 if ($mode === '500' || $mode === '429') $reply((int) $mode, ['error' => 'x', 'frase' => "Rechazo con eco del token $token."]);
+if ($mode === 'c1') $reply(403, ['error' => 'x', 'frase' => "Antes\u{9b}2Jdespués"]);
 if ($mode === '302') $reply(302, [], ['Location: https://otro.example/boveda/firmar']);
 if ($mode === 'basura') { http_response_code(200); echo '<html>no</html>'; exit; }
 
