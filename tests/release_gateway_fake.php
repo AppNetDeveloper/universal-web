@@ -5,7 +5,9 @@ declare(strict_types=1);
 // Gateway SIMULADO para tests/release_gateway.php (router de `php -S`): imita POST /boveda/firmar del gateway de Adri
 // para el tipo uw_version. ARMA el JSON firmado por su cuenta a partir de `datos` (claves exactas, `format` y `name`
 // puestos por él), como gateway/boveda_firma.py::armar; una repetición de la misma versión devuelve lo firmado la
-// primera vez (con su released_at). Estado en la carpeta FAKE_GW_DIR: clave de prueba, token, modo, firmas y peticiones.
+// primera vez (con su released_at). Una versión NUEVA pide el toque de la llave (Tarea 17 del gateway): contesta 202
+// {id, url, caduca} las dos primeras veces y después, según FAKE_GW_DIR/desenlace: aprobada (firma lo que se guardó en la
+// PRIMERA llamada), rechazada, caducada, nunca, otra (otro id) o corte (un 503 entre medias y luego firma). Estado en la carpeta FAKE_GW_DIR: clave de prueba, token, modo, firmas y peticiones.
 
 $dir = (string) getenv('FAKE_GW_DIR');
 $reply = function (int $code, array $body, array $headers = []): never {
@@ -48,6 +50,20 @@ if (is_file($store)) {
     if ($prev['sha256'] !== $d['sha256']) $reply(409, ['error' => 'version_ya_firmada', 'frase' => 'Ya se firmó con otro contenido.']);
     $reply(200, ['mensaje_b64' => $prev['m'], 'firma_b64' => $prev['s']]);
 }
+$ped = "$dir/pedida-{$d['version']}.json";
+$p = is_file($ped) ? json_decode((string) file_get_contents($ped), true) : ['sha256' => $d['sha256'], 'm' => base64_encode($msg), 'n' => 0];
+$p['n']++;
+file_put_contents($ped, json_encode($p));
+$end = is_file("$dir/desenlace") ? trim((string) file_get_contents("$dir/desenlace")) : 'aprobada';
+$id = str_repeat('A', 43);
+$wait = ['id' => $id, 'url' => "https://gw.test/llaves/s/$id", 'caduca' => '2026-12-15T12:05:00+00:00'];
+if ($end === 'mala_url') $reply(202, ['url' => "https://gw.test/\x1b[2J"] + $wait);
+if ($end === 'corte' && $p['n'] === 2) $reply(503, ['error' => 'no_disponible', 'frase' => 'x']);
+if ($p['n'] <= 2 || $end === 'nunca') $reply(202, $wait);
+if ($end === 'rechazada') $reply(409, ['error' => 'firma_rechazada', 'frase' => 'La firma de esta versión no se autorizó. No se ha firmado nada.']);
+if ($end === 'caducada') $reply(410, ['error' => 'firma_caducada', 'frase' => 'Nadie aprobó la firma a tiempo. No se ha firmado nada.']);
+if ($end === 'otra') $reply(202, ['id' => str_repeat('B', 43), 'url' => 'https://gw.test/llaves/s/' . str_repeat('B', 43)] + $wait);
+$msg = base64_decode($p['m']);
 if ($mode === 'otro_mensaje') $msg = str_replace($d['sha256'], str_repeat('0', 64), $msg);
 if ($mode === 'firma_mala') $sk = sodium_crypto_sign_secretkey(sodium_crypto_sign_keypair());
 $sig = sodium_crypto_sign_detached($msg, $sk);

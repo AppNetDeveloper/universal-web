@@ -21,7 +21,9 @@ declare(strict_types=1);
 // Manda a POST <GW_BOVEDA_URL>/boveda/firmar (por defecto https://api.bionicadri.com) los datos de la versión con el token
 // de consumidor de GW_BOVEDA_TOKEN_FILE (por defecto /root/.config/adri-boveda/agente-adri.token, permisos 600). El gateway
 // arma el JSON (antepone format y name) y lo firma; aquí se comprueba con UPDATE_PUBLIC_KEY y que es nuestra versión antes
-// de escribir nada. Si la versión ya estaba firmada con el mismo zip, devuelve la firma original (con su released_at).
+// de escribir nada. Una versión NUEVA pide además un toque de la llave física: el gateway contesta 202 con un enlace, aquí
+// se enseña y se espera (5 min y medio como mucho) repitiendo la misma petición. Si la versión ya estaba firmada con el
+// mismo zip, devuelve la firma original (con su released_at).
 // Con esta opción no se lee ninguna clave local: --key, --other-key e --init-key son un error.
 
 if (PHP_SAPI !== 'cli') exit(1);
@@ -99,6 +101,10 @@ $zipFinal = $zipPath;
 if ($gw) {
     $zipPath = "$out/.$zipName." . bin2hex(random_bytes(6)) . '.part';
     $fail = function (string $msg) use ($zipPath): never { @unlink($zipPath); fwrite(STDERR, "Error: $msg\n"); exit(1); };
+    if (function_exists('pcntl_async_signals')) { // Ctrl+C mientras se espera el toque de la llave
+        pcntl_async_signals(true);
+        foreach ([SIGINT, SIGTERM] as $s) pcntl_signal($s, fn() => $fail('parado antes de firmar. No se ha escrito nada.'));
+    }
 }
 @unlink($zipPath);
 $z = new ZipArchive();
@@ -173,18 +179,9 @@ function uw_gateway_config(callable $fail): array
     return ['url' => $url, 'token' => $token, 'host' => $host];
 }
 
-/**
- * Pide la firma de uw_version a POST /boveda/firmar (una vez, sin reintentos, sin proxies del entorno ni redirecciones) y
- * devuelve [JSON firmado, firma, nota]. Antes de devolver nada comprueba la firma con UPDATE_PUBLIC_KEY y que el JSON es
- * exactamente el de esta versión (format y name los pone el gateway; solo released_at puede ser otro: el de la primera
- * firma de esta misma versión con este mismo zip).
- */
-function uw_gateway_sign(array $cfg, array $datos, string $pubRaw, callable $fail): array
+/** Un POST al gateway (sin reintentos, sin proxies del entorno ni redirecciones): [HTTP o 0 si no contestó, cuerpo, errno de curl]. */
+function uw_gateway_post(array $cfg, string $body, callable $fail): array
 {
-    $no = 'No se ha escrito nada.';
-    $body = json_encode(['tipo' => 'uw_version', 'datos' => $datos], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-    if ($body === false) $fail('no puedo preparar la petición de firma (¿CHANGELOG con texto que no es UTF-8?). No se ha firmado nada.');
-    if (strlen($body) > 128 * 1024) $fail('la petición de firma pasa de 128 KiB (el gateway no la acepta). No se ha firmado nada.');
     $resp = '';
     $big = false;
     $ch = curl_init($cfg['url']);
@@ -210,8 +207,64 @@ function uw_gateway_sign(array $cfg, array $datos, string $pubRaw, callable $fai
     $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
     $errno = curl_errno($ch);
     unset($ch);
-    if ($big) $fail("la respuesta del gateway es demasiado grande. $no");
-    if ($done === false) $fail("no se pudo hablar con el gateway ({$cfg['host']}: error de curl $errno). No se ha firmado nada.");
+    if ($big) $fail('la respuesta del gateway es demasiado grande. No se ha escrito nada.');
+    return [$done === false ? 0 : $status, $resp, $errno];
+}
+
+/** [id, enlace, hora de caducidad] de un 202, con la forma comprobada (el enlace se enseña en la terminal), o null. */
+function uw_gateway_wait_info(string $resp, string $base): ?array
+{
+    $j = json_decode($resp, true);
+    $id = is_array($j) ? ($j['id'] ?? null) : null;
+    $url = is_array($j) ? ($j['url'] ?? null) : null;
+    $cad = is_array($j) && is_string($j['caduca'] ?? null) ? strtotime($j['caduca']) : false;
+    if (!is_string($id) || !preg_match('/^[A-Za-z0-9_-]{43}$/D', $id) || !is_string($url) || $cad === false) return null;
+    $schemes = str_starts_with($base, 'http://') ? 'https?' : 'https';
+    if (!preg_match('#^' . $schemes . '://[A-Za-z0-9.\-\[\]:]+/llaves/s/' . $id . '$#D', $url)) return null;
+    return [$id, $url, $cad];
+}
+
+/**
+ * El toque de la llave (solo versiones nuevas): enseña el enlace y repite la MISMA petición hasta que el gateway firme, la
+ * rechace o caduque, con un máximo algo mayor que la vida de la solicitud (5 min). Mientras espera, un corte de red o un
+ * 502/503/504 (el gateway reiniciándose) no la pierde. Devuelve [HTTP, cuerpo, errno] de la respuesta que no es esperar.
+ * UW_FIRMA_INTERVALO_MS y UW_FIRMA_ESPERA_S solo acortan la espera (para las pruebas).
+ */
+function uw_gateway_touch(array $cfg, string $body, array $datos, string $resp, callable $fail): array
+{
+    $mal = 'la respuesta del gateway (202) no tiene la forma esperada (id, url, caduca). No se ha firmado nada.';
+    $info = uw_gateway_wait_info($resp, $cfg['url']) ?? $fail($mal);
+    $limit = fn(string $name, int $max): int => ctype_digit((string) getenv($name)) ? max(1, min($max, (int) getenv($name))) : $max;
+    $pause = $limit('UW_FIRMA_INTERVALO_MS', 3000);
+    $end = microtime(true) + $limit('UW_FIRMA_ESPERA_S', 330);
+    fwrite(STDERR, "Falta tocar la llave para firmar Universal Web {$datos['version']}.\n  Abre: {$info[1]}\n  Comprueba que la página enseña la huella "
+        . substr($datos['sha256'], 0, 12) . ' y apruébalo antes de las ' . date('H:i T', $info[2]) . ". Esperando…\n");
+    while (microtime(true) < $end) {
+        usleep($pause * 1000);
+        [$status, $resp, $errno] = uw_gateway_post($cfg, $body, $fail);
+        if (in_array($status, [0, 502, 503, 504], true)) continue;
+        if ($status !== 202) return [$status, $resp, $errno];
+        $now = uw_gateway_wait_info($resp, $cfg['url']) ?? $fail($mal);
+        if ($now[0] !== $info[0]) $fail('la solicitud de firma que se enseñó ya no vale y el gateway ha abierto otra: vuelve a lanzar la orden para ver su enlace. No se ha firmado nada.');
+    }
+    $fail('Nadie ha tocado la llave a tiempo (o el gateway no responde). No se ha firmado nada: vuelve a lanzar la orden.');
+}
+
+/**
+ * Pide la firma de uw_version a POST /boveda/firmar (y espera el toque de la llave si la versión es nueva) y
+ * devuelve [JSON firmado, firma, nota]. Antes de devolver nada comprueba la firma con UPDATE_PUBLIC_KEY y que el JSON es
+ * exactamente el de esta versión (format y name los pone el gateway; solo released_at puede ser otro: el de la primera
+ * firma de esta misma versión con este mismo zip).
+ */
+function uw_gateway_sign(array $cfg, array $datos, string $pubRaw, callable $fail): array
+{
+    $no = 'No se ha escrito nada.';
+    $body = json_encode(['tipo' => 'uw_version', 'datos' => $datos], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    if ($body === false) $fail('no puedo preparar la petición de firma (¿CHANGELOG con texto que no es UTF-8?). No se ha firmado nada.');
+    if (strlen($body) > 128 * 1024) $fail('la petición de firma pasa de 128 KiB (el gateway no la acepta). No se ha firmado nada.');
+    [$status, $resp, $errno] = uw_gateway_post($cfg, $body, $fail);
+    if ($status === 202) [$status, $resp, $errno] = uw_gateway_touch($cfg, $body, $datos, $resp, $fail);
+    if ($status === 0) $fail("no se pudo hablar con el gateway ({$cfg['host']}: error de curl $errno). No se ha firmado nada.");
     if ($status !== 200) {
         $j = json_decode($resp, true);
         $clean = fn($s, int $n): string => mb_substr((string) (preg_replace('/[\x00-\x1f\x7f]/u', ' ', str_replace($cfg['token'], '[token]', is_string($s) ? $s : '')) ?? ''), 0, $n);
@@ -222,6 +275,8 @@ function uw_gateway_sign(array $cfg, array $datos, string $pubRaw, callable $fai
         // Solo estos códigos del gateway significan «no hay ventana con la clave» (docs/BOVEDA.md §6, boveda_ventana.usar);
         // cualquier otro 403 (varios_secretos, consumidor_revocado…) se cuenta con su código y su frase.
         if ($status === 403 && in_array($error, ['ventana_cerrada', 'no_elegido'], true)) $fail("la bóveda del gateway no tiene ninguna ventana abierta con la clave de firma de Universal Web: pide a Liviu que abra una.$dice");
+        if ($status === 409 && $error === 'firma_rechazada') $fail("la firma no se autorizó con la llave.$dice");
+        if ($status === 410) $fail("la solicitud de firma caducó sin que nadie tocara la llave a tiempo.$dice");
         if ($status >= 300 && $status < 400) $fail("el gateway respondió con una redirección (HTTP $status): no se sigue. No se ha firmado nada.");
         $fail("el gateway no firmó (HTTP $status" . ($error !== '' ? ", $error" : '') . ").$dice");
     }

@@ -68,9 +68,11 @@ for ($i = 0; $i < 20 && !$port; $i++) {
 $server = proc_open([PHP_BINARY, '-S', "127.0.0.1:$port", __DIR__ . '/release_gateway_fake.php'], [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pp, null, ['FAKE_GW_DIR' => $gwDir] + getenv());
 for ($i = 0; $i < 50; $i++) { $c = @fsockopen('127.0.0.1', $port); if ($c) { fclose($c); break; } usleep(100000); }
 
-$gwEnv = ['UW_FIRMAR_POR_GATEWAY' => '1', 'GW_BOVEDA_URL' => "http://127.0.0.1:$port", 'GW_BOVEDA_TOKEN_FILE' => $tokFile];
-$reset = function (string $mode = 'ok') use ($gwDir) {
-    foreach (glob("$gwDir/{signed-*,requests.log,mode}", GLOB_BRACE) as $f) unlink($f);
+$gwEnv = ['UW_FIRMAR_POR_GATEWAY' => '1', 'GW_BOVEDA_URL' => "http://127.0.0.1:$port", 'GW_BOVEDA_TOKEN_FILE' => $tokFile,
+    'UW_FIRMA_INTERVALO_MS' => '50', 'UW_FIRMA_ESPERA_S' => '2'];
+$reset = function (string $mode = 'ok', string $end = 'aprobada') use ($gwDir) {
+    foreach (glob("$gwDir/{signed-*,pedida-*,requests.log,mode}", GLOB_BRACE) as $f) unlink($f);
+    file_put_contents("$gwDir/desenlace", $end);
     file_put_contents("$gwDir/mode", $mode);
 };
 $requests = fn() => is_file("$gwDir/requests.log") ? array_map(fn($l) => json_decode($l, true), file("$gwDir/requests.log", FILE_IGNORE_NEW_LINES)) : [];
@@ -104,7 +106,9 @@ ok('public_key del sobre = la de UPDATE_PUBLIC_KEY', ($env1['public_key'] ?? '')
 ok('instaladores de un archivo: universal-web.zip y .sha256', is_file("$d1/universal-web.zip") && is_file("$d1/universal-web.zip.sha256") && is_file("$d1/universal-web-$version.zip.sha256"));
 $reqs = $requests();
 $datos = json_decode((string) ($reqs[0]['body'] ?? ''), true)['datos'] ?? [];
-ok('una sola petición, con tipo uw_version y sin format/name', count($reqs) === 1 && !isset($datos['format']) && !isset($datos['name']) && ($datos['file'] ?? '') === "universal-web-$version.zip");
+ok('espera el toque repitiendo la MISMA petición', count($reqs) === 3 && count(array_unique(array_column($reqs, 'body'))) === 1);
+ok('enseña el enlace una vez, la versión y la huella', substr_count($e, 'https://gw.test/llaves/s/') === 1 && str_contains($e, $version) && str_contains($e, substr((string) ($datos['sha256'] ?? '?'), 0, 12)), $e);
+ok('tipo uw_version y sin format/name', !isset($datos['format']) && !isset($datos['name']) && ($datos['file'] ?? '') === "universal-web-$version.zip");
 ok('Authorization: Bearer <token> (y solo en la cabecera)', ($reqs[0]['auth'] ?? '') === "Bearer $token" && !str_contains((string) ($reqs[0]['body'] ?? ''), $token));
 ok('el token no sale en la salida ni en dist/', $noToken($d1, $o, $e));
 ok('no quedan temporales en dist/', glob("$d1/.*part*") === [] && glob("$d1/*.part") === []);
@@ -117,7 +121,7 @@ $d2 = "$T/d2";
 $env2 = json_decode((string) @file_get_contents("$d2/universal-web-$version.update.json"), true);
 $p1 = json_decode((string) base64_decode($env1['payload']), true);
 $p2 = json_decode((string) base64_decode((string) ($env2['payload'] ?? '')), true);
-$asked = json_decode((string) ($requests()[1]['body'] ?? ''), true)['datos']['released_at'] ?? '';
+$asked = json_decode((string) ($requests()[3]['body'] ?? ''), true)['datos']['released_at'] ?? '';
 ok('repetición: se pidió con otra hora', $asked !== '' && $asked !== ($p1['released_at'] ?? ''));
 ok('repetición: el sobre lleva la firma y la hora de la primera', $rc === 0 && ($env2['sig'] ?? '') === $env1['sig'] && ($p2['released_at'] ?? '') === $p1['released_at'], $o . $e);
 ok('repetición: lo dice', str_contains($o, $p1['released_at']), $o);
@@ -135,6 +139,27 @@ foreach (['403' => 'ventana', '401' => 'token', '500' => 'HTTP 500', '429' => 'H
     ok("$mode: el token no aparece", $noToken($d, $o, $e));
     if ($mode === '302') ok('302: no sigue la redirección', count($requests()) === 1);
 }
+
+// El toque de la llave que no llega: nada escrito y un error que lo explica
+foreach (['rechazada' => 'no se autoriz', 'caducada' => 'a tiempo', 'nunca' => 'Nadie ha tocado', 'otra' => 'ya no vale', 'mala_url' => 'forma'] as $end => $says) {
+    $reset('ok', $end);
+    $t0 = microtime(true);
+    [$rc, $o, $e] = $release("$T/e-$end", $gwEnv);
+    ok("toque $end: error claro y nada en dist/", $rc === 1 && str_contains($e, $says) && !str_contains($e, "\x1b") && $empty("$T/e-$end") && $noToken("$T/e-$end", $o, $e), $e);
+    if ($end === 'nunca') ok('toque nunca: la espera tiene un máximo', microtime(true) - $t0 < 15);
+}
+// Parar con Ctrl+C mientras espera tampoco deja el zip a medias
+if (function_exists('pcntl_async_signals') && trim((string) shell_exec('command -v timeout')) !== '') {
+    $reset('ok', 'nunca');
+    $p = proc_open(['timeout', '-s', 'INT', '1', PHP_BINARY, "$src/bin/release", "--src=$src", "--out=$T/e-int"],
+        [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pp, null, ['UW_FIRMA_ESPERA_S' => '20'] + $gwEnv + getenv());
+    proc_close($p);
+    clearstatcache();
+    ok('Ctrl+C mientras espera: no queda nada en dist/', count($requests()) > 0 && $empty("$T/e-int"), implode(',', glob("$T/e-int/{,.}*", GLOB_BRACE) ?: []));
+} else echo "--   Ctrl+C mientras espera: sin pcntl o sin «timeout», no se prueba\n";
+$reset('ok', 'corte');
+[$rc, $o, $e] = $release("$T/e-corte", $gwEnv);
+ok('un 503 mientras espera no pierde la solicitud', $rc === 0 && $verify("$T/e-corte")[0] === 0, $o . $e);
 
 // Un 403 que no es falta de ventana (dos claves de UW, consumidor dado de baja…) no dice «pide una ventana»
 foreach (['varios_secretos', 'consumidor_revocado', 'boveda_muerta'] as $code) {
