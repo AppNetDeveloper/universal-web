@@ -1903,4 +1903,8 @@ return [
     'Entradas por página' => 'Articole pe pagină',
     'De 1 a 60. Las siguientes páginas del listado son /blog?p=2, /blog?p=3…' => 'Între 1 și 60. Următoarele pagini ale listei sunt /blog?p=2, /blog?p=3…',
     'blog_per_page debe ser un número entero de 1 a 60 (entradas por página del blog; por defecto 9)' => 'blog_per_page trebuie să fie un număr întreg de la 1 la 60 (articole pe pagină în blog; implicit 9)',
+    '{n} aviso(s) de mensajes nuevos no se pudo enviar por correo en los últimos 30 días.' => '{n} notificări despre mesaje noi nu au putut fi trimise prin email în ultimele 30 de zile.',
+    'Tienes mensajes sin leer y los avisos por correo están apagados: nadie recibe un correo cuando escribe un cliente.' => 'Aveți mesaje necitite, iar notificările prin email sunt oprite: nimeni nu primește un email când scrie un client.',
+    'Esta copia es de una versión anterior y no incluye la plantilla HTML: se ha dejado la que había.' => 'Această copie este dintr-o versiune anterioară și nu include șablonul HTML: a fost păstrat cel existent.',
+    'La plantilla lleva un <h1>: cada página ya pone el suyo (la portada o, sin portada, su título) y saldrán dos' => 'Șablonul conține un <h1>: fiecare pagină îl adaugă deja pe al ei (coperta sau, fără copertă, titlul), deci vor apărea două',
 ];

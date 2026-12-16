@@ -77,7 +77,7 @@ function tpl_validate(string $layout, string $css): array
     $unknown = tpl_unknown_markers(tpl_parse($layout));
     if ($unknown) $warn[] = t('Estos marcadores no existen y saldrán vacíos: {list}. Los válidos están en template_get (placeholders)', ['list' => implode(', ', $unknown)]);
     if (!preg_match('/\{\{\{\s*credit\s*\}\}\}/', $layout)) $warn[] = t('No hay {{{credit}}}: el crédito se añade al final de la página (lo exige la licencia)');
-    if (!preg_match('/<h1|\{\{\{\s*content/i', $layout)) $warn[] = t('Revisa que cada página tenga un solo <h1> (lo pone el contenido)');
+    if (preg_match('/<h1[\s>]/i', $layout)) $warn[] = t('La plantilla lleva un <h1>: cada página ya pone el suyo (la portada o, sin portada, su título) y saldrán dos');
     if (!preg_match('/\{\{\{\s*(menu_html|utility_menu_html)\s*\}\}\}|\{\{#\s*menu\s*\}\}/', $layout)) $warn[] = t('La plantilla no muestra el menú de la web');
     if (!preg_match('/<html[^>]*lang=/i', $layout)) $warn[] = t('Pon <html lang="{{lang}}"> para que buscadores y lectores de pantalla sepan el idioma');
     return $warn;
@@ -415,6 +415,8 @@ function tpl_placeholders(): array
         'datos' => ['{{site.name}}', '{{site.tagline}}', '{{site.logo}}', '{{site.home}}', '{{site.footer_text}}', '{{lang}}', '{{year}}', '{{path}}', '{{contact.email}}', '{{contact.phone}}', '{{contact.phone_link}}', '{{contact.address}}', '{{cta.label}} {{cta.url}}'],
         'listas' => ['{{#menu}}<a href="{{url}}" class="{{active_class}}">{{label}}</a>{{/menu}}', '{{#utility_menu}}…{{/utility_menu}}', '{{#social}}<a href="{{url}}">{{label}}</a>{{/social}}', '{{#langs}}<a href="{{url}}" hreflang="{{code}}">{{label}}</a>{{/langs}}'],
         'condiciones' => ['{{#site.tagline}}…{{/site.tagline}} solo si hay eslogan', '{{^site.logo}}…{{/site.logo}} solo si NO hay logo'],
+        'cuando_se_rellenan' => 'En cada visita y en todas las páginas. {{{head}}}, {{{content}}} y {{{credit}}} llevan tres llaves: con dos salen vacíos. {{{content}}} son los bloques de ESA página, con su <h1> (el del bloque hero o, si no hay hero, el título de la página): no pongas otro <h1> en la plantilla. {{{credit}}} es el crédito de la licencia; si falta, se añade al final. {{path}} es la dirección de la página que se ve (/, /contacto…). Un dato sin rellenar en los ajustes sale vacío: envuélvelo en {{#dato}}…{{/dato}}.',
+        'una_sola_pagina' => 'La plantilla es la misma para toda la web. Para que algo cambie solo en una página: <body data-path="{{path}}"> y en el CSS body[data-path="/contacto"] .clase { … }',
         'no_permitido' => ['<script> (usa code_update js)', 'atributos on…', 'javascript: / data:', 'PHP', '<base>, <object>, <embed>, <meta http-equiv>'],
         'clases_del_contenido' => 'El contenido usa las clases del tema (section, container, card, btn, grid…). Con base_assets=true se carga el CSS/JS del tema; ponlo a false para empezar de cero con tu CSS.',
     ];

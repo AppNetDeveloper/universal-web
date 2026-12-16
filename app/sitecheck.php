@@ -201,6 +201,12 @@ function site_check(SiteService $svc, int $maxPages = 60, ?array $onlyPaths = nu
         try { foreach (tpl_validate($tpl['layout'], $tpl['css']) as $w) $add('warning', 'Plantilla HTML', $w, 'template_get / template_update'); }
         catch (UwError $e) { $add('error', 'Plantilla HTML', $e->getMessage(), 'template_update'); }
     }
+    // Mensajes del formulario que nadie está viendo (solo recuentos: quién escribió es dato personal)
+    if ($onlyPaths === null) {
+        $f = forms_health($svc);
+        if ($f['email_failed_30d']) $add('warning', 'Formularios', "{$f['email_failed_30d']} aviso(s) de mensajes nuevos no se pudo enviar por correo en 30 días: los mensajes están guardados en el panel → Mensajes", 'revisa el correo de salida en el panel → Formularios (tiene botón de prueba) y reenvía desde Mensajes');
+        if ($f['messages_unread'] && !$f['email_notifications']) $add('warning', 'Formularios', "{$f['messages_unread']} mensaje(s) sin leer y los avisos por correo están apagados: nadie se entera cuando escribe un cliente", 'dilo a la persona; se activan en el panel → Formularios');
+    }
     // Errores recientes de visitantes y del servidor
     $recent = (int) val("SELECT COALESCE(SUM(count), 0) FROM site_errors WHERE site_id = ? AND last_at >= datetime('now', '-7 days')", [$svc->id()]);
     if ($onlyPaths === null && $recent > 0) $add('warning', 'Visitantes', "$recent error(es) en los últimos 7 días en navegadores o en el servidor", 'consulta errors_list');
@@ -314,6 +320,10 @@ function content_quick_check(SiteService $svc, string $kind, array $item): array
         $out[] = ['severity' => 'notice', 'message' => 'Guardado como borrador: no se ve en la web hasta publicarlo (status published)'];
     } else {
         foreach (site_check($svc, 1, [$path])['issues'] as $i) $out[] = ['severity' => $i['severity'], 'message' => $i['message'], 'fix' => $i['fix']];
+    }
+    if ($kind === 'page') foreach (array_slice(blocks_literal_html((array) ($item['blocks'] ?? [])), 0, 4) as $where) {
+        $out[] = ['severity' => 'warning', 'message' => "HTML pegado en un campo de texto: el visitante ve las etiquetas escritas ($where)",
+            'fix' => 'usa Markdown en body o el bloque que tenga esa forma (block_types: split, cards, steps, stats…). La estructura a medida va en la plantilla HTML (template_update) y el estilo en code_update css'];
     }
     $seo = $svc->seoAudit();
     foreach ($seo['issues'] ?? [] as $i) {

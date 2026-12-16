@@ -80,6 +80,11 @@ function mcp_instructions(): string
     trabajo por terminado sin haberlo mirado; si ves algo mal, corrígelo y vuelve a mirar.
 
     PLANTILLA HTML: para un diseño a medida usa template_get / template_update (HTML con marcadores, sin código en el servidor) y revisa preview_url antes de activarla; para retoques de estilo basta code_update css.
+    Es una sola para todas las páginas: para que algo cambie solo en una, pon <body data-path="{{path}}"> y acota el CSS con body[data-path="/ruta"].
+
+    CAMBIAR UNA WEB PUBLICADA: lo publicado se edita en vivo. Cada cambio de código, plantilla o página devuelve previous_saved (la versión
+    anterior y la llamada exacta para volver) y code_update/template_update avisan en warnings si lo quitado daba aspecto a la web. Si la web se
+    ve mal tras un cambio, primero vuelve con esa llamada y después busca la causa.
 
     Permisos del token: "read" para leer, "write" para crear y editar borradores, "publish" para publicar o modificar contenido ya publicado,
     "messages" para leer los mensajes de contacto (datos personales), "code" para el CSS/JS/<head> personalizado y "backup" para
@@ -105,7 +110,7 @@ function mcp_tools(): array
         'site_get' => [
             'description' => 'Devuelve la información de la web: nombre, URL pública (url), dirección del panel de administración (panel_url), dominios, tema, eslogan, idioma, menú, contacto, redes, SEO por defecto, estadísticas, lista de páginas y preview_url (enlace de 7 días para verla aunque su dominio aún no apunte aquí).',
             'scope' => 'read', 'inputSchema' => $obj(),
-            'handler' => fn(SiteService $s, array $a) => $s->publicInfo() + ['stats' => $s->stats(), 'pages' => $s->pages(), 'themes' => theme_guide(),
+            'handler' => fn(SiteService $s, array $a) => $s->publicInfo() + ['stats' => $s->stats(), 'forms' => forms_health($s), 'pages' => $s->pages(), 'themes' => theme_guide(),
                 'preview_url' => site_preview_link($s->site), 'panel_url' => panel_url()],
         ],
         'site_update' => [
@@ -195,8 +200,9 @@ function mcp_tools(): array
                 mcp_require_publish($cur['status'] ?? null, $a['status'] ?? null);
                 $in = array_intersect_key($a, array_flip(['title', 'status', 'blocks', 'seo', 'path']));
                 $in['slug'] = $a['new_slug'] ?? $a['slug'];
+                $mark = page_version_mark($s);
                 $page = $s->savePage($in, $cur ? (int) $cur['id'] : null);
-                return ['page' => $page, 'check' => content_quick_check($s, 'page', $page)] + ($s->lastRedirect ? ['redirect_created' => $s->lastRedirect] : []);
+                return ['page' => $page, 'check' => content_quick_check($s, 'page', $page)] + page_previous_saved($s, $mark, $page['slug']) + ($s->lastRedirect ? ['redirect_created' => $s->lastRedirect] : []);
             },
         ],
         'page_patch' => [
@@ -259,8 +265,9 @@ function mcp_tools(): array
                     if (isset($b['data']) && is_array($b['data'])) foreach (array_keys($b['data']) as $k) if (str_ends_with((string) $k, '_html')) unset($b['data'][$k]);
                     return $b;
                 }, $blocks);
+                $mark = page_version_mark($s);
                 $page = $s->savePage(['blocks' => $blocks], (int) $cur['id']);
-                return ['blocks' => mcp_blocks_summary($page['blocks']), 'check' => content_quick_check($s, 'page', $page)] + ($notes ? ['notes' => $notes] : []);
+                return ['blocks' => mcp_blocks_summary($page['blocks']), 'check' => content_quick_check($s, 'page', $page)] + page_previous_saved($s, $mark, $page['slug']) + ($notes ? ['notes' => $notes] : []);
             },
         ],
         'page_history' => [
@@ -429,8 +436,10 @@ function mcp_tools(): array
                 'confirm_replace' => $str('No lo pongas de entrada: solo el código que te dé un rechazo por recorte (el servidor frena los reemplazos a medias)'),
             ]),
             'handler' => function (SiteService $s, array $a) {
-                mcp_guard_shrink(site_code($s->id()), $a, ['css', 'js', 'head_html']);
-                return ['code' => site_code_save($s->id(), array_intersect_key($a, array_flip(['css', 'js', 'head_html', 'favicon']))), 'preview' => $s->url('/')];
+                $before = site_code($s->id());
+                mcp_guard_shrink($before, $a, ['css', 'js', 'head_html']);
+                $now = site_code_save($s->id(), array_intersect_key($a, array_flip(['css', 'js', 'head_html', 'favicon'])));
+                return code_change_result($s, $before, $now) + ['preview' => $s->url('/')];
             },
         ],
         'code_history' => [
@@ -452,8 +461,9 @@ function mcp_tools(): array
                     if (!$h) throw new UwError('No hay versiones anteriores: no hay nada que deshacer');
                     $id = (int) $h[0]['id'];
                 }
-                $r = site_code_restore($s->id(), $id);
-                return ['code' => $r, 'restored_from_history_id' => $id, 'now_version' => (int) site_code($s->id())['version']];
+                $before = site_code($s->id());
+                $now = site_code_restore($s->id(), $id);
+                return ['restored_from_history_id' => $id, 'now_version' => (int) $now['version']] + code_change_result($s, $before, $now);
             },
         ],
         'template_get' => [
@@ -479,18 +489,29 @@ function mcp_tools(): array
             ]),
             'handler' => function (SiteService $s, array $a) {
                 mcp_guard_shrink(tpl_draft($s->id()) ?? tpl_get($s->id()), $a, ['layout', 'css']);
-                $was = tpl_get($s->id())['enabled'];
+                $before = tpl_get($s->id());
+                $was = $before['enabled'];
                 $r = tpl_update($s->id(), array_intersect_key($a, array_flip(['layout', 'css', 'enabled', 'base_assets'])));
                 $note = !empty($r['draft_saved']) ? 'Guardado en BORRADOR: la web pública sigue igual, con la versión ' . $r['version'] . '. Revisa preview_url y, si está bien, template_update con enabled=true (sin layout ni css) lo publica.'
                     : (!empty($r['draft_published']) ? 'Borrador publicado: ya lo ven los visitantes. Deshacer: template_restore sin id.'
-                    : ($was && !$r['enabled'] ? 'Plantilla APAGADA: la web pública ha pasado al aspecto del tema. Si no era la intención: template_restore sin id.' : ''));
-                return ['version' => $r['version'], 'enabled' => $r['enabled'], 'note' => $note, 'warnings' => $r['warnings'], 'preview_url' => tpl_preview_link($s), 'live_url' => $s->url('/')];
+                    : ($was && !$r['enabled'] ? 'Plantilla APAGADA: la web pública ha pasado al aspecto del tema. Si no era la intención: template_restore sin id.'
+                    : ($r['version'] === $before['version'] ? 'Sin cambios: lo enviado es igual a lo que ya había.' : ($r['enabled'] ? 'Publicado: ya lo ven los visitantes en todas las páginas. Para revisarlo antes, envíalo con enabled=false.' : 'Guardado con la plantilla apagada: la web pública sigue con el tema.'))));
+                $live = $was || $r['enabled'];
+                $preview = tpl_preview_link($s);
+                return ['version' => $r['version'], 'enabled' => $r['enabled'], 'note' => $note, 'warnings' => [...$r['warnings'], ...($live && empty($r['draft_saved']) ? paint_warnings($s, ['css de la plantilla' => [$before['css'], $r['css']]]) : [])],
+                    'previous_saved' => previous_saved($s->id(), 'template', $before['version'], $r['version']), 'preview_url' => $preview,
+                    'preview_note' => 'Para ver otra página con esta vista previa, añade a su dirección ' . strstr($preview, '?_tpl='), 'live_url' => $s->url('/')];
             },
         ],
         'template_restore' => [
             'description' => 'Deshace cambios de la plantilla HTML. SIN id: vuelve a la versión inmediatamente anterior (deshacer el último cambio). Con id (de template_get.history): vuelve a esa versión. También se puede deshacer.',
             'scope' => 'code', 'role' => 'admin', 'inputSchema' => $obj(['id' => ['type' => 'integer', 'description' => 'Opcional: id de una entrada del historial']]),
-            'handler' => fn(SiteService $s, array $a) => (fn($r) => ['restored_version' => $r['restored_version'], 'now_version' => $r['version'], 'enabled' => $r['enabled']])(tpl_restore($s->id(), (int) ($a['id'] ?? 0))),
+            'handler' => function (SiteService $s, array $a) {
+                $before = tpl_get($s->id());
+                $r = tpl_restore($s->id(), (int) ($a['id'] ?? 0));
+                return ['restored_version' => $r['restored_version'], 'now_version' => $r['version'], 'enabled' => $r['enabled'],
+                    'previous_saved' => previous_saved($s->id(), 'template', $before['version'], $r['version'])];
+            },
         ],
         'backup_create' => [
             'description' => 'Crea una copia de seguridad local de la web (páginas, entradas, medios, mensajes, ajustes, diseño). Con un token global y global=true copia la instalación entera. Úsala antes de cambios grandes. Si la web tiene configurada una copia fuera del servidor (panel → Copias de seguridad), se envía también allí y el resultado viene en backup.offsite. Restaurar solo se puede desde el panel o la CLI.',
@@ -716,7 +737,8 @@ function mcp_guard_shrink(array $cur, array $a, array $fields): void
             $codigo = substr(hash('sha256', "uw-recorte|{$f}|{$old}|{$new}"), 0, 8); // prueba de haber visto el aviso, no un secreto
             if (hash_equals($codigo, $dado)) continue;
             throw new UwError("«{$f}» pasaría de {$old} a {$new} bytes. Cada campo se REEMPLAZA entero, no se fusiona: lee el actual, "
-                . "edítalo y envíalo COMPLETO. Si de verdad quieres quitar ese contenido, repite la misma llamada con confirm_replace='{$codigo}'.");
+                . "edítalo y envíalo COMPLETO. Si de verdad quieres quitar ese contenido, repite la misma llamada con confirm_replace='{$codigo}'."
+                . ($f === 'js' && ($lost = js_paint_lost((string) $cur[$f], (string) $a[$f])) ? ' OJO: lo que quitas escribe contenido o estilos en la página (' . implode(', ', $lost) . '): sin ello la web puede quedarse sin diseño aunque los textos sigan.' : ''));
         }
     }
 }

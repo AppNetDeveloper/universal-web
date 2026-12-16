@@ -36,7 +36,8 @@ function block_types(): array
             $f('eyebrow', 'Antetítulo'),
             $f('items', 'Tarjetas', 'list', ['fields' => [$f('icon', 'Icono (nombre o emoji)'), $f('title', 'Título'), $f('text', 'Texto', 'textarea'), $f('link', 'Enlace (opcional)', 'url')]]),
         ]],
-        'stats' => ['label' => 'Cifras', 'description' => 'Fila de números destacados.', 'fields' => [
+        'stats' => ['label' => 'Cifras', 'description' => 'Fila de números destacados, con cabecera opcional.', 'fields' => [
+            $f('eyebrow', 'Antetítulo'), $f('title', 'Título'), $f('subtitle', 'Subtítulo', 'textarea'),
             $f('items', 'Cifras', 'list', ['fields' => [$f('value', 'Valor'), $f('label', 'Etiqueta')]]),
         ]],
         'image' => ['label' => 'Imagen', 'description' => 'Una imagen con pie de foto. alt es obligatorio para SEO y accesibilidad.', 'fields' => [
@@ -83,7 +84,7 @@ function block_types(): array
             $f('title', 'Título'), $f('items', 'Logos', 'list', ['fields' => [$f('image', 'Logo', 'image'), $f('alt', 'Nombre'), $f('link', 'Enlace', 'url')]]),
         ]],
         'testimonials' => ['label' => 'Testimonios', 'description' => 'Citas de clientes o del equipo (quote admite texto plano).', 'fields' => [
-            $f('title', 'Título'),
+            $f('eyebrow', 'Antetítulo'), $f('title', 'Título'), $f('subtitle', 'Subtítulo', 'textarea'),
             $f('items', 'Testimonios', 'list', ['fields' => [$f('quote', 'Cita', 'textarea'), $f('name', 'Nombre'), $f('role', 'Cargo / empresa'), $f('image', 'Foto', 'image')]]),
         ]],
         'hours' => ['label' => 'Horario', 'description' => 'Horario de apertura. Cada fila: days = días con códigos (lu, ma, mi, ju, vi, sa, do; rangos «lu-vi», listas «lu,mi»), opens/closes = "09:00"/"14:00" y, si hay turno de tarde, opens2/closes2. closed = sí para días cerrados. label es opcional (se genera). Muestra «Abierto ahora» y se publica para Google y las IAs (openingHours).', 'fields' => [

@@ -417,7 +417,7 @@ function adm_dashboard(array $c): void
 {
     $svc = $c['svc'];
     adm_render('dashboard', $c, [
-        'title' => 'Panel', 'stats' => $svc->stats(), 'seo' => $svc->seoAudit(), 'activity' => $svc->activity(10),
+        'title' => 'Panel', 'stats' => $svc->stats(), 'seo' => $svc->seoAudit(), 'activity' => $svc->activity(10), 'formsHealth' => forms_health($svc),
         'mcpUrl' => $svc->url('/mcp'),
         // Solo quien administra la web (admin o superadmin) puede generar el enlace de vista previa sin dominio.
         'previewLink' => role_at_least($c['role'], 'admin') ? site_preview_link($svc->site) : '',

@@ -66,7 +66,7 @@ function geo_block_markdown(SiteService $svc, array $b): string
         'text' => $h($d['title']) . trim($d['body']) . "\n\n",
         'features', 'cards' => $h($d['title']) . ($d['subtitle'] ?? '' ? $d['subtitle'] . "\n\n" : '')
             . implode('', array_map(fn($i) => '- **' . $i['title'] . '**' . ($i['text'] ? ': ' . $i['text'] : '') . "\n", $d['items'])) . "\n",
-        'stats' => implode('', array_map(fn($i) => "- {$i['value']} {$i['label']}\n", $d['items'])) . "\n",
+        'stats' => $h($d['title']) . implode('', array_map(fn($i) => "- {$i['value']} {$i['label']}\n", $d['items'])) . "\n",
         'steps' => $h($d['title']) . implode('', array_map(fn($k, $i) => ($k + 1) . ". **{$i['title']}**" . ($i['text'] ? ": {$i['text']}" : '') . "\n", array_keys($d['items']), $d['items'])) . "\n",
         'split' => $h($d['title']) . trim($d['body']) . "\n\n",
         'hours' => $h($d['title'] ?: __('Horario')) . implode('', array_map(fn($r) => '- ' . hours_label($r) . ': ' . (uw_truthy($r['closed'] ?? '') ? __('Cerrado')

@@ -13,6 +13,22 @@
   borrador, solo se ve en `preview_url`, y `enabled=true` sin nada más lo publica. Si la plantilla cambió entretanto,
   no se publica y se explica. `enabled=false` a secas sigue apagándola, y la respuesta lo dice.
 
+### Cambiar una web publicada: qué se ha quitado y cómo volver
+- `code_update`, `code_restore`, `template_update`, `template_restore`, `page_save` y `page_patch` devuelven `previous_saved`:
+  qué versión queda guardada y **la llamada exacta para volver**. `code_update` ya no repite el código entero en la respuesta
+  (podía pesar 400 KB): da versión y tamaños; el código se lee con `code_get`.
+- **Avisos (`warnings`) si lo quitado daba aspecto a la web**: JavaScript que escribía contenido o estilos, CSS de clases que
+  las páginas usan, hojas de estilo del `<head>`. También el recorte por escalones: cuánto se ha quitado en todo el día y la
+  versión con la que empezó. Son avisos, no frenos. Visto en osteofutura.com: se retiró el JS que maquetaba la web y nadie lo vio.
+- **La copia de seguridad de una web incluye la plantilla HTML**, su borrador, su historial y las redirecciones (antes no, y
+  restaurarla no devolvía el diseño). Una copia antigua deja la plantilla que haya y lo avisa.
+- `site_check`, `site_get` (`forms`) y la portada del panel avisan de **mensajes sin leer con los avisos por correo apagados**
+  y de avisos que no se pudieron enviar. Solo recuentos.
+- `page_save`/`page_patch` avisan de HTML pegado en un campo de texto, y la plantilla, de un `<h1>` fijo (saldrían dos).
+- `template_get` explica cuándo se rellena cada marcador, cómo ver cualquier página con la vista previa y cómo acotar un
+  cambio a una sola página con `{{path}}`.
+- Bloques **Cifras** y **Testimonios**: antetítulo, título y subtítulo opcionales. Sin ellos salen igual que antes.
+
 ### Aviso de cookies
 - Al retirar el permiso, la etiqueta de Google Analytics ya cargada deja de registrar cosas nuevas sin esperar
   a salir de la página (lo registrado con permiso segundos antes aún puede enviarse).

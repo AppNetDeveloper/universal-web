@@ -1904,4 +1904,8 @@ return [
     'Entradas por página' => 'Posts per page',
     'De 1 a 60. Las siguientes páginas del listado son /blog?p=2, /blog?p=3…' => '1 to 60. The following pages of the list are /blog?p=2, /blog?p=3…',
     'blog_per_page debe ser un número entero de 1 a 60 (entradas por página del blog; por defecto 9)' => 'blog_per_page must be a whole number from 1 to 60 (posts per page of the blog; 9 by default)',
+    '{n} aviso(s) de mensajes nuevos no se pudo enviar por correo en los últimos 30 días.' => '{n} new-message notification(s) could not be emailed in the last 30 days.',
+    'Tienes mensajes sin leer y los avisos por correo están apagados: nadie recibe un correo cuando escribe un cliente.' => 'You have unread messages and email notifications are off: nobody gets an email when a customer writes.',
+    'Esta copia es de una versión anterior y no incluye la plantilla HTML: se ha dejado la que había.' => 'This backup is from an earlier version and does not include the HTML template: the existing one was kept.',
+    'La plantilla lleva un <h1>: cada página ya pone el suyo (la portada o, sin portada, su título) y saldrán dos' => 'The template has an <h1>: each page already adds its own (the hero or, without a hero, its title), so there will be two',
 ];

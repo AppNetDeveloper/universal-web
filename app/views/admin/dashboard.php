@@ -3,6 +3,8 @@ $score = (int) $seo['score'];
 $scoreKind = $score >= 85 ? 'green' : ($score >= 60 ? 'amber' : 'red'); ?>
 <div class="page-head"><h1><?= te('Panel') ?></h1>
   <div class="actions"><a class="btn btn-primary" href="<?= ADM ?>/posts/edit"><?= te('Nueva entrada') ?></a> <a class="btn" href="<?= ADM ?>/pages/edit"><?= te('Nueva página') ?></a></div></div>
+<?php if ($formsHealth['email_failed_30d']): ?><p class="alert-error"><?= te('{n} aviso(s) de mensajes nuevos no se pudo enviar por correo en los últimos 30 días.', ['n' => $formsHealth['email_failed_30d']]) ?> <a href="<?= ADM ?>/messages"><?= te('Mensajes') ?></a></p><?php endif; ?>
+<?php if ($formsHealth['messages_unread'] && !$formsHealth['email_notifications']): ?><p class="alert-warn" role="note"><?= te('Tienes mensajes sin leer y los avisos por correo están apagados: nadie recibe un correo cuando escribe un cliente.') ?> <a href="<?= ADM ?>/messages"><?= te('Mensajes') ?></a><?php if (role_at_least($role, 'admin')): ?> · <a href="<?= ADM ?>/forms"><?= te('Formularios') ?></a><?php endif; ?></p><?php endif; ?>
 <div class="stats">
   <a class="stat" href="<?= ADM ?>/pages"><b><?= $stats['pages'] ?></b><span><?= te('Páginas') ?></span></a>
   <a class="stat" href="<?= ADM ?>/posts?status=published"><b><?= $stats['posts_published'] ?></b><span><?= te('Entradas publicadas') ?></span></a>

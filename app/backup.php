@@ -354,6 +354,10 @@ function bk_export_site(array $site): array
         'secrets_from_install' => bk_secrets_hash(),
         'site_code' => $code ? $strip($code) : null,
         'site_code_history' => array_map($strip, rows('SELECT * FROM site_code_history WHERE site_id = ? ORDER BY id', [$id])),
+        'site_template' => ($tpl = row('SELECT * FROM site_template WHERE site_id = ?', [$id])) ? $strip($tpl) : null,
+        'site_template_draft' => ($draft = row('SELECT * FROM site_template_draft WHERE site_id = ?', [$id])) ? $strip($draft) : null,
+        'site_template_history' => array_map($strip, rows('SELECT * FROM site_template_history WHERE site_id = ? ORDER BY id', [$id])),
+        'redirects' => array_map($strip, rows('SELECT * FROM redirects WHERE site_id = ? ORDER BY id', [$id])),
         'users' => array_map(fn($u) => ['email' => $u['email'], 'name' => $u['name'], 'role' => $u['role']],
             rows('SELECT u.email, u.name, su.role FROM site_users su JOIN users u ON u.id = su.user_id WHERE su.site_id = ? ORDER BY u.id', [$id])),
     ];
@@ -545,6 +549,15 @@ function bk_apply_site(array $site, array $loaded, bool $attachUsers, bool $warn
         if ($forms) insert('site_forms', ['site_id' => $id, 'config' => json_enc($forms), 'updated_at' => now()]);
         if (is_array($data['site_code'] ?? null)) bk_insert_row('site_code', $id, $data['site_code'], $map);
         foreach ((array) ($data['site_code_history'] ?? []) as $r) if (is_array($r)) bk_insert_row('site_code_history', $id, $r, $map);
+
+        // Plantilla y redirecciones: las copias de antes de la 0.5.8 no las traen; en ese caso se deja lo que haya.
+        foreach (['site_template' => true, 'site_template_draft' => true, 'site_template_history' => false, 'redirects' => false] as $t => $single) {
+            if (!array_key_exists($t, $data)) continue;
+            q("DELETE FROM $t WHERE site_id = ?", [$id]);
+            foreach ($single ? array_filter([$data[$t]], 'is_array') : (array) $data[$t] as $r) if (is_array($r)) bk_insert_row($t, $id, $r, $map);
+        }
+        if (!array_key_exists('site_template', $data) && row('SELECT 1 FROM site_template WHERE site_id = ?', [$id]))
+            $warnings[] = t('Esta copia es de una versión anterior y no incluye la plantilla HTML: se ha dejado la que había.');
 
         if ($attachUsers) {
             $missing = [];
