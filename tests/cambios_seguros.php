@@ -146,5 +146,42 @@ $w = "$dir/vieja"; @mkdir($w);
 $av = bk_apply_site(site_by_id($sid), ['data' => $vieja, 'work' => $w, 'files' => 0, 'warnings' => []], false);
 ok('una copia antigua sin plantilla deja la actual y lo avisa', tpl_get($sid)['layout'] === $antes['layout'] && str_contains(implode(' ', $av), 'plantilla'), json_encode($av));
 
+// ---- una copia manipulada no escribe fuera de la carpeta de la web ni mete código en la plantilla
+$w = "$dir/mala"; @mkdir($w);
+$mala = bk_export_site(site_by_id($sid));
+$mala['redirects'] = [
+    ['lang' => '', 'from_path' => '/../../../../fuera-red', 'to_path' => '/', 'hits' => 0, 'created_at' => now()],
+    ['lang' => '', 'from_path' => '/a\\..\\b', 'to_path' => '/', 'hits' => 0, 'created_at' => now()],
+    ['lang' => '', 'from_path' => '/api/pages.json', 'to_path' => '/', 'hits' => 0, 'created_at' => now()],
+    ['lang' => '', 'from_path' => '/linea', 'to_path' => "/x\n/admin https://malo.example 301", 'hits' => 0, 'created_at' => now()],
+    ['lang' => '', 'from_path' => '/js', 'to_path' => 'javascript:alert(1)', 'hits' => 0, 'created_at' => now()],
+    ['lang' => '', 'from_path' => '/buena/?x=1', 'to_path' => '/', 'hits' => 7, 'created_at' => now()],
+];
+$pag = $mala['pages'][0];
+$mala['pages'][] = ['slug' => '../../../../../fuera-slug', 'path' => '', 'title' => 'S'] + $pag;
+$mala['pages'][] = ['slug' => 'ruta-mala', 'path' => '/../../../../../fuera-ruta', 'title' => 'R'] + $pag;
+$mala['pages'][] = ['slug' => 'ruta-buena', 'path' => '/guias/ok.html', 'title' => 'B'] + $pag;
+$mala['site_template']['layout'] = str_replace('</body>', '<script>alert(1)</script></body>', $antes['layout']);
+$mala['site_template_draft']['layout'] = str_replace('</body>', '<img src=x onerror=alert(1)></body>', $antes['layout']);
+$av = implode(' ', bk_apply_site(site_by_id($sid), ['data' => $mala, 'work' => $w, 'files' => 0, 'warnings' => []], false));
+$reds = redirect_list($sid);
+ok('solo entra la redirección buena, normalizada', count($reds) === 1 && $reds[0]['from_path'] === '/buena' && str_contains($av, 'redirecci'), json_encode($reds) . $av);
+ok('una página con slug o ruta peligrosos entra saneada o sin ruta', !val("SELECT COUNT(*) FROM pages WHERE site_id = ? AND (slug LIKE '%..%' OR path LIKE '%..%')", [$sid]) && val("SELECT path FROM pages WHERE site_id = ? AND slug = 'ruta-buena'", [$sid]) === '/guias/ok.html', json_encode(rows('SELECT slug, path FROM pages WHERE site_id = ?', [$sid])));
+ok('una plantilla o borrador con código no se restaura y se avisa', !str_contains(tpl_get($sid)['layout'], '<script') && tpl_draft($sid) === null && str_contains($av, 'plantilla'), $av);
+// Segunda capa: aunque la fila mala ya esté en la base, generar la estática no escribe fuera
+foreach (["INSERT INTO redirects (site_id, lang, from_path, to_path, hits, created_at) VALUES ($sid, '', '/../../../../fuera-red', '/', 0, '2026-01-01')", "UPDATE pages SET slug = '../../../../../fuera-slug' WHERE site_id = $sid AND slug = 'ruta-buena'"] as $sql) {
+    q("DELETE FROM redirects WHERE site_id = ?", [$sid]);
+    q($sql);
+    $err = '';
+    try { publish_build(new SiteService(site_by_id($sid))); } catch (UwError $e) { $err = $e->getMessage(); }
+    ok('publish_build rechaza la ruta y lo dice', str_contains($err, 'no válida'), $err ?: 'no lanzó');
+    q("DELETE FROM redirects WHERE site_id = ?", [$sid]);
+}
+$fuera = array_filter(explode("\n", (string) shell_exec('find ' . escapeshellarg(dirname($dir)) . ' ' . escapeshellarg(UW_ROOT) . " -name 'fuera-*' 2>/dev/null")));
+ok('no hay ningún fichero fuera de la carpeta', !$fuera, implode(',', $fuera));
+q("DELETE FROM pages WHERE site_id = ? AND slug LIKE '%..%'", [$sid]);
+[$bd] = publish_build(new SiteService(site_by_id($sid)));
+ok('una web sana se sigue generando', is_file("$bd/index.html") && is_file("$bd/_redirects") === false);
+
 echo $fails ? "\n$fails fallo(s)\n" : "\nTodo bien\n";
 exit($fails ? 1 : 0);

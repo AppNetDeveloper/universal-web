@@ -1907,4 +1907,7 @@ return [
     'Tienes mensajes sin leer y los avisos por correo están apagados: nadie recibe un correo cuando escribe un cliente.' => 'Aveți mesaje necitite, iar notificările prin email sunt oprite: nimeni nu primește un email când scrie un client.',
     'Esta copia es de una versión anterior y no incluye la plantilla HTML: se ha dejado la que había.' => 'Această copie este dintr-o versiune anterioară și nu include șablonul HTML: a fost păstrat cel existent.',
     'La plantilla lleva un <h1>: cada página ya pone el suyo (la portada o, sin portada, su título) y saldrán dos' => 'Șablonul conține un <h1>: fiecare pagină îl adaugă deja pe al ei (coperta sau, fără copertă, titlul), deci vor apărea două',
+    '{n} página(s) o entrada(s) de la copia tienen una dirección no válida y no se han restaurado.' => '{n} pagini sau articole din copie au o adresă nevalidă și nu au fost restaurate.',
+    '{n} redirección(es) de la copia no son válidas y no se han restaurado.' => '{n} redirecționări din copie nu sunt valide și nu au fost restaurate.',
+    'La plantilla HTML de la copia (o su borrador o historial) lleva código no permitido y no se ha restaurado.' => 'Șablonul HTML din copie (sau ciorna ori istoricul lui) conține cod nepermis și nu a fost restaurat.',
 ];

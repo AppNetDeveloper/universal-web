@@ -493,6 +493,31 @@ function bk_insert_row(string $table, int $siteId, array $r, ?callable $map = nu
     insert($table, $in);
 }
 
+/**
+ * Filas de la copia que acaban siendo una ruta o HTML de la web, con las mismas reglas que al crearlas a mano: el archivo lo
+ * puede haber tocado cualquiera. Devuelve la fila limpia o null si no se puede aprovechar.
+ */
+function bk_clean_row(string $table, array $r): ?array
+{
+    if ($table === 'redirects') {
+        $from = redirect_norm_from((string) ($r['from_path'] ?? ''));
+        $to = redirect_norm_to((string) ($r['to_path'] ?? ''), true);
+        if ($from === null || $to === null || $from === $to || redirect_is_system($from) || preg_match('/[\x00-\x1f\x7f]/', (string) ($r['to_path'] ?? ''))) return null;
+        return ['from_path' => $from, 'to_path' => $to, 'lang' => preg_match('/^[a-z]{2}(-[a-z]{2})?$/', (string) ($r['lang'] ?? '')) ? $r['lang'] : '', 'hits' => max(0, (int) ($r['hits'] ?? 0))] + $r;
+    }
+    if ($table === 'pages' || $table === 'posts') {
+        $slug = (string) ($r['slug'] ?? '');
+        if ($slug === '' || $slug !== slugify($slug) || (isset($r['lang']) && !preg_match('/^[a-z]{2}(-[a-z]{2})?$/', (string) $r['lang']))) return null;
+        $path = (string) ($r['path'] ?? '');
+        if ($path !== '' && (!preg_match('#^(/[A-Za-z0-9._~-]+)+$#D', $path) || str_contains($path, '..'))) $r['path'] = '';
+        return $r;
+    }
+    if (str_starts_with($table, 'site_template')) {
+        try { tpl_validate((string) ($r['layout'] ?? ''), (string) ($r['css'] ?? '')); } catch (UwError) { return null; }
+    }
+    return $r;
+}
+
 /** Aplica una copia ya cargada sobre una web existente. Devuelve avisos. */
 function bk_apply_site(array $site, array $loaded, bool $attachUsers, bool $warnDomains = true): array
 {
@@ -537,8 +562,12 @@ function bk_apply_site(array $site, array $loaded, bool $attachUsers, bool $warn
             'name' => mb_substr(trim((string) ($data['site']['name'] ?? $site['name'])), 0, 100) ?: $site['name'], 'theme' => $theme,
             'settings' => json_enc(array_replace_recursive(site_defaults(), $map ? json_dec($map(json_enc($data['site']['settings'])), []) : $data['site']['settings'])),
         ], 'id = ?', [$id]);
-        foreach ($data['pages'] as $r) if (is_array($r)) bk_insert_row('pages', $id, $r, $map);
-        foreach ($data['posts'] as $r) if (is_array($r)) bk_insert_row('posts', $id, $r, $map);
+        $bad = [];
+        foreach (['pages', 'posts'] as $t) foreach ($data[$t] as $r) {
+            if (!is_array($r)) continue;
+            if ($ok = bk_clean_row($t, $r)) bk_insert_row($t, $id, $ok, $map);
+            else $bad[$t] = ($bad[$t] ?? 0) + 1;
+        }
         foreach ($data['media'] as $r) {
             if (!is_array($r) || !is_string($r['path'] ?? null)) continue;
             $path = $orig !== $target && str_starts_with($r['path'], "$orig/") ? "$target/" . substr($r['path'], strlen($orig) + 1) : $r['path'];
@@ -553,9 +582,21 @@ function bk_apply_site(array $site, array $loaded, bool $attachUsers, bool $warn
         // Plantilla y redirecciones: las copias de antes de la 0.5.8 no las traen; en ese caso se deja lo que haya.
         foreach (['site_template' => true, 'site_template_draft' => true, 'site_template_history' => false, 'redirects' => false] as $t => $single) {
             if (!array_key_exists($t, $data)) continue;
+            $seen = [];
+            $new = [];
+            foreach ($single ? array_filter([$data[$t]], 'is_array') : (array) $data[$t] as $r) {
+                $ok = is_array($r) ? bk_clean_row($t, $r) : null;
+                if ($ok === null || ($t === 'redirects' && isset($seen[$ok['from_path']]))) { $bad[$t] = ($bad[$t] ?? 0) + 1; continue; }
+                if ($t === 'redirects') $seen[$ok['from_path']] = true;
+                $new[] = $ok;
+            }
+            if ($t === 'site_template' && !empty($bad[$t])) continue; // la de la copia no vale: se queda la que hay
             q("DELETE FROM $t WHERE site_id = ?", [$id]);
-            foreach ($single ? array_filter([$data[$t]], 'is_array') : (array) $data[$t] as $r) if (is_array($r)) bk_insert_row($t, $id, $r, $map);
+            foreach ($new as $r) bk_insert_row($t, $id, $r, $map);
         }
+        if ($n = ($bad['pages'] ?? 0) + ($bad['posts'] ?? 0)) $warnings[] = t('{n} página(s) o entrada(s) de la copia tienen una dirección no válida y no se han restaurado.', ['n' => $n]);
+        if (!empty($bad['redirects'])) $warnings[] = t('{n} redirección(es) de la copia no son válidas y no se han restaurado.', ['n' => $bad['redirects']]);
+        if (array_filter($bad, fn($k) => str_starts_with($k, 'site_template'), ARRAY_FILTER_USE_KEY)) $warnings[] = t('La plantilla HTML de la copia (o su borrador o historial) lleva código no permitido y no se ha restaurado.');
         if (!array_key_exists('site_template', $data) && row('SELECT 1 FROM site_template WHERE site_id = ?', [$id]))
             $warnings[] = t('Esta copia es de una versión anterior y no incluye la plantilla HTML: se ha dejado la que había.');
 

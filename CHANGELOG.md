@@ -22,6 +22,9 @@
   versión con la que empezó. Son avisos, no frenos. Visto en osteofutura.com: se retiró el JS que maquetaba la web y nadie lo vio.
 - **La copia de seguridad de una web incluye la plantilla HTML**, su borrador, su historial y las redirecciones (antes no, y
   restaurarla no devolvía el diseño). Una copia antigua deja la plantilla que haya y lo avisa.
+- **Seguridad:** al restaurar una copia, las direcciones de páginas, entradas y redirecciones y la plantilla pasan por las mismas
+  reglas que al crearlas a mano, y la publicación estática rechaza cualquier ruta que salga de su carpeta. Una copia
+  manipulada podía escribir ficheros `.json` o `.md` fuera de la carpeta de la web (slug de una página con `../`).
 - `site_check`, `site_get` (`forms`) y la portada del panel avisan de **mensajes sin leer con los avisos por correo apagados**
   y de avisos que no se pudieron enviar. Solo recuentos.
 - `page_save`/`page_patch` avisan de HTML pegado en un campo de texto, y la plantilla, de un `<h1>` fijo (saldrían dos).

@@ -1908,4 +1908,7 @@ return [
     'Tienes mensajes sin leer y los avisos por correo están apagados: nadie recibe un correo cuando escribe un cliente.' => 'You have unread messages and email notifications are off: nobody gets an email when a customer writes.',
     'Esta copia es de una versión anterior y no incluye la plantilla HTML: se ha dejado la que había.' => 'This backup is from an earlier version and does not include the HTML template: the existing one was kept.',
     'La plantilla lleva un <h1>: cada página ya pone el suyo (la portada o, sin portada, su título) y saldrán dos' => 'The template has an <h1>: each page already adds its own (the hero or, without a hero, its title), so there will be two',
+    '{n} página(s) o entrada(s) de la copia tienen una dirección no válida y no se han restaurado.' => '{n} page(s) or post(s) in the backup have an invalid address and were not restored.',
+    '{n} redirección(es) de la copia no son válidas y no se han restaurado.' => '{n} redirect(s) in the backup are not valid and were not restored.',
+    'La plantilla HTML de la copia (o su borrador o historial) lleva código no permitido y no se ha restaurado.' => 'The HTML template in the backup (or its draft or history) contains code that is not allowed and was not restored.',
 ];

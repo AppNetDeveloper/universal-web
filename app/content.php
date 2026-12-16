@@ -1923,6 +1923,12 @@ function redirect_norm_to(string $to, bool $external): ?string
     return $external && preg_match('#^https://[^/]#i', $to) ? $to : null;
 }
 
+/** Rutas que sirve el propio sistema: no pueden ser el origen de una redirección. */
+function redirect_is_system(string $from): bool
+{
+    return preg_match('#^/(sitemap\.xml|robots\.txt|feed\.xml|llms(-full)?\.txt|api/.*|admin.*)$#', $from) === 1;
+}
+
 function redirect_find(int $siteId, string $path): ?array
 {
     $path = rtrim($path, '/');
@@ -1972,7 +1978,7 @@ function redirect_save_manual(SiteService $svc, string $from, string $to): array
     $t = redirect_norm_to($to, true) ?? throw new UwError('«to» debe ser una ruta interna (/nueva) o una URL https://…');
     if ($f === rtrim($t, '/') || ($t[0] === '/' && $f === (rtrim((string) preg_replace('/[?#].*$/', '', $t), '/') ?: '/'))) throw new UwError('Origen y destino son iguales');
     if (redirect_page_exists($svc, $f)) throw new UwError("En $f hay una página publicada y taparía la redirección: cámbiale el slug (la 301 se crea sola) o despublícala antes");
-    if (preg_match('#^/(sitemap\.xml|robots\.txt|feed\.xml|llms(-full)?\.txt|api/.*|admin.*)$#', $f)) throw new UwError("$f es una ruta del sistema");
+    if (redirect_is_system($f)) throw new UwError("$f es una ruta del sistema");
     // Sin bucles: siguiendo las redirecciones desde el destino no se puede volver al origen (/a → /b?x y /b → /a?y)
     $seen = [];
     for ($hop = $t; $hop !== '' && $hop[0] === '/' && count($seen) < 20;) {
