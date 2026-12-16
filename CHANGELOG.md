@@ -2,6 +2,8 @@
 
 ## [Sin publicar]
 
+## [0.5.8] — 2026-12
+
 ### Historial: la versión buena ya no se pierde en una tarde de retoques
 - Además de las 30 últimas versiones se guarda **la primera de cada día con cambios** (60 días): cómo estaba la web al
   empezar ese día. Vale para páginas, entradas, código propio y plantilla HTML. Visto en osteofutura.com: el diseño
