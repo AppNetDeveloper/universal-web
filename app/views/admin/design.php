@@ -76,7 +76,7 @@ CSS;
 
   <section class="card design-panel" data-panel="history" hidden>
     <h2><?= te('Historial de versiones') ?></h2>
-    <p class="muted"><?= th('Versión actual: <b>{v}</b>{saved}. Se conservan las últimas 30 versiones anteriores.', ['v' => (int) $cfg['version'], 'saved' => $cfg['updated_at'] ? t(' · guardada el {date}', ['date' => adm_date($cfg['updated_at'])]) : '']) ?></p>
+    <p class="muted"><?= th('Versión actual: <b>{v}</b>{saved}. Se conservan las últimas 30 versiones anteriores y la primera de cada día con cambios.', ['v' => (int) $cfg['version'], 'saved' => $cfg['updated_at'] ? t(' · guardada el {date}', ['date' => adm_date($cfg['updated_at'])]) : '']) ?></p>
     <?php if (!$history): ?>
       <p class="muted"><?= te('Aún no hay versiones anteriores.') ?></p>
     <?php else: ?>

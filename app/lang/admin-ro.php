@@ -373,7 +373,7 @@ return [
     'URL del favicon' => 'URL-ul favicon-ului',
     'Vista previa del favicon' => 'Previzualizare favicon',
     'Historial de versiones' => 'Istoricul versiunilor',
-    'Versión actual: <b>{v}</b>{saved}. Se conservan las últimas 30 versiones anteriores.' => 'Versiunea actuală: <b>{v}</b>{saved}. Se păstrează ultimele 30 de versiuni anterioare.',
+    'Versión actual: <b>{v}</b>{saved}. Se conservan las últimas 30 versiones anteriores y la primera de cada día con cambios.' => 'Versiunea actuală: <b>{v}</b>{saved}. Se păstrează ultimele 30 de versiuni anterioare și prima din fiecare zi cu modificări.',
     ' · guardada el {date}' => ' · salvată la {date}',
     'Aún no hay versiones anteriores.' => 'Încă nu există versiuni anterioare.',
     'Versión' => 'Versiune',

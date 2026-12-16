@@ -373,7 +373,7 @@ return [
     'URL del favicon' => 'Favicon URL',
     'Vista previa del favicon' => 'Favicon preview',
     'Historial de versiones' => 'Version history',
-    'Versión actual: <b>{v}</b>{saved}. Se conservan las últimas 30 versiones anteriores.' => 'Current version: <b>{v}</b>{saved}. The last 30 previous versions are kept.',
+    'Versión actual: <b>{v}</b>{saved}. Se conservan las últimas 30 versiones anteriores y la primera de cada día con cambios.' => 'Current version: <b>{v}</b>{saved}. The last 30 previous versions are kept, plus the first one of each day with changes.',
     ' · guardada el {date}' => ' · saved on {date}',
     'Aún no hay versiones anteriores.' => 'There are no previous versions yet.',
     'Versión' => 'Version',

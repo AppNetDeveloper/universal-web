@@ -2,6 +2,21 @@
 
 ## [Sin publicar]
 
+### Historial: la versión buena ya no se pierde en una tarde de retoques
+- Además de las 30 últimas versiones se guarda **la primera de cada día con cambios** (60 días): cómo estaba la web al
+  empezar ese día. Vale para páginas, entradas, código propio y plantilla HTML. Visto en osteofutura.com: el diseño
+  anterior se echó en falta a los cuatro días y decenas de retoques ya lo habían sacado del historial.
+
+### Plantilla HTML: revisar un cambio ya no apaga la web
+- **Borrador**: `template_update` con `layout`/`css` y `enabled=false` sobre una plantilla en marcha la dejaba apagada y
+  la web pública salía con el tema por defecto (era justo el flujo que recomendaba `template_get`). Ahora se guarda en
+  borrador, solo se ve en `preview_url`, y `enabled=true` sin nada más lo publica. Si la plantilla cambió entretanto,
+  no se publica y se explica. `enabled=false` a secas sigue apagándola, y la respuesta lo dice.
+
+### Aviso de cookies
+- Al retirar el permiso, la etiqueta de Google Analytics ya cargada deja de registrar cosas nuevas sin esperar
+  a salir de la página (lo registrado con permiso segundos antes aún puede enviarse).
+
 ## [0.5.7] — 2026-12
 
 ### `page_patch` por MCP, más tolerante

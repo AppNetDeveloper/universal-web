@@ -237,7 +237,7 @@ function render_view(SiteService $svc, string $template, array $vars, array $seo
         ? tpl_render_page($svc, $tpl, $content, seo_head($svc, $seo), $base['path'], $base['langs'])
         : render_template(theme_file($svc->site['theme'], 'layout.php'), $base + ['content' => $content, 'head' => seo_head($svc, $seo)]);
     $html = links_skip_redirects($svc, $html);
-    if (!empty($GLOBALS['uw_tpl_preview']) && !tpl_get($svc->id())['enabled']) {
+    if (!empty($GLOBALS['uw_tpl_preview']) && (!empty($tpl['draft']) || !tpl_get($svc->id())['enabled'])) {
         $html = (string) preg_replace('#</body>#i', '<div style="position:fixed;z-index:10000;top:0;left:50%;transform:translateX(-50%);background:#111827;color:#fff;font:600 13px/1 system-ui,sans-serif;padding:9px 14px;border-radius:0 0 10px 10px">'
             . e(__('Vista previa de la plantilla HTML (aún no activa)')) . ' · <a href="?_tpl=" style="color:#93c5fd">' . e(__('Salir')) . '</a></div></body>', $html, 1);
         out_header('Cache-Control: private, no-store');

@@ -306,5 +306,54 @@ ok('page_patch con op desconocida no toca la página', $cuantos() === $antes);
 $r = $call('page_patch', ['slug' => 'alias']);
 ok('page_patch sin ops ni op sigue pidiendo ops', str_contains($r['_error'] ?? '', "'ops'"), json_encode($r));
 
+// ---- historial: las 30 últimas y la primera de cada día (osteofutura.com, dic-2026)
+$sid = (int) $site['id'];
+site_code_save($sid, ['css' => '/* diseño bueno */']);
+site_code_save($sid, ['css' => '/* primer retoque */']); // la copia del diseño bueno se guarda aquí
+q('UPDATE site_code_history SET created_at = ? WHERE site_id = ?', [gmdate('Y-m-d H:i:s', time() - 5 * 86400), $sid]);
+for ($i = 0; $i < 45; $i++) site_code_save($sid, ['css' => "/* retoque $i */"]);
+$hc = site_code_history($sid);
+$buena = rows("SELECT id FROM site_code_history WHERE site_id = ? AND css LIKE '%diseño bueno%'", [$sid]);
+$deHoy = (int) row('SELECT COUNT(*) AS n FROM site_code_history WHERE site_id = ? AND created_at > ?', [$sid, gmdate('Y-m-d H:i:s', time() - 86400)])['n'];
+ok('código: 45 retoques no borran cómo estaba al empezar el día anterior', count($hc) <= 33 && $deHoy >= 30 && $deHoy <= 32, count($hc) . '/' . $deHoy);
+$primera = row('SELECT css FROM site_code_history WHERE site_id = ? ORDER BY id ASC LIMIT 1', [$sid]);
+ok('código: la más antigua sigue siendo la de aquel día', !str_contains($primera['css'], 'retoque 1'), $primera['css']);
+$call('page_save', ['slug' => 'diaria', 'title' => 'Diaria', 'status' => 'draft', 'blocks' => [['type' => 'text', 'data' => ['title' => 'Buena', 'body' => 'Versión buena.']]]]);
+$cambia = fn(string $x) => $call('page_patch', ['slug' => 'diaria', 'ops' => [['op' => 'update', 'index' => 0, 'data' => ['title' => $x]]]]);
+$cambia('Primera');
+q("UPDATE content_versions SET created_at = ? WHERE site_id = ? AND slug = 'diaria'", [gmdate('Y-m-d H:i:s', time() - 4 * 86400), $sid]);
+for ($i = 0; $i < 40; $i++) $cambia("Retoque $i");
+$hp = $call('page_history', ['slug' => 'diaria'])['versions'];
+$call('page_restore', ['slug' => 'diaria', 'version_id' => end($hp)['version_id']]);
+ok('página: se puede volver a la de hace 4 días tras 40 cambios', $call('page_get', ['slug' => 'diaria'])['page']['blocks'][0]['data']['title'] === 'Buena', json_encode(end($hp)));
+q("UPDATE content_versions SET created_at = datetime('now', '-' || (id % 200) || ' days') WHERE site_id = ? AND slug = 'diaria'", [$sid]);
+$cambia('Otra');
+ok('historial con tope', (int) row("SELECT COUNT(*) AS n FROM content_versions WHERE site_id = ? AND slug = 'diaria'", [$sid])['n'] <= HISTORY_KEEP + HISTORY_DAYS);
+
+// ---- plantilla: revisar un cambio no apaga la web
+$tok(['read', 'write', 'publish', 'code']);
+$lay = fn(string $x) => "<!doctype html><html lang=\"{{lang}}\"><head>{{{head}}}</head><body><p>$x</p>{{{content}}}</body></html>";
+$r = $call('template_update', ['layout' => $lay('UNO'), 'css' => 'p{color:red}', 'enabled' => true]);
+ok('plantilla en marcha', ($r['enabled'] ?? null) === true, json_encode($r));
+$v1 = $r['version'];
+$r = $call('template_update', ['layout' => $lay('DOS'), 'enabled' => false]);
+$viva = tpl_get($sid);
+ok('enabled=false con cambios: borrador, la web sigue igual', $viva['enabled'] && str_contains($viva['layout'], 'UNO') && $viva['version'] === $v1 && str_contains($r['note'] ?? '', 'BORRADOR'), json_encode($r));
+ok('el visitante no ve el borrador', str_contains(tpl_active(new SiteService($site))['layout'] ?? '', 'UNO'));
+ok('template_get enseña el borrador', str_contains($call('template_get')['draft']['layout'] ?? '', 'DOS'));
+$r = $call('template_update', ['css' => 'p{color:blue}', 'enabled' => false]);
+$r = $call('template_update', ['enabled' => true]);
+$viva = tpl_get($sid);
+ok('enabled=true publica el borrador entero', $viva['enabled'] && str_contains($viva['layout'], 'DOS') && $viva['css'] === 'p{color:blue}' && tpl_draft($sid) === null, json_encode($r));
+$call('template_update', ['layout' => $lay('TRES'), 'enabled' => false]);
+tpl_save($sid, ['layout' => $lay('PANEL')]);
+$r = $call('template_update', ['enabled' => true]);
+ok('un borrador viejo no pisa lo cambiado después', str_contains($r['_error'] ?? '', 'No se ha publicado nada') && str_contains(tpl_get($sid)['layout'], 'PANEL'), json_encode($r));
+$call('template_update', ['css' => 'p{color:green}', 'enabled' => false]);
+$r = $call('template_update', ['enabled' => true]);
+ok('rehacer el borrador parte de la plantilla de ahora', str_contains(tpl_get($sid)['layout'], 'PANEL') && tpl_get($sid)['css'] === 'p{color:green}', json_encode($r));
+$r = $call('template_update', ['enabled' => false]);
+ok('enabled=false a secas la apaga y lo dice', tpl_get($sid)['enabled'] === false && str_contains($r['note'] ?? '', 'APAGADA'), json_encode($r));
+
 echo $fails ? "\n$fails fallo(s)\n" : "\nTodo bien\n";
 exit($fails ? 1 : 0);

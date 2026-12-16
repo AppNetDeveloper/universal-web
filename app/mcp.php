@@ -264,7 +264,7 @@ function mcp_tools(): array
             },
         ],
         'page_history' => [
-            'description' => 'Versiones anteriores de una página (se guarda una en cada cambio, hasta 30), con fecha, autor y resumen de bloques. Para deshacer usa page_restore.',
+            'description' => 'Versiones anteriores de una página (se guarda una en cada cambio: las 30 últimas y la primera de cada día con cambios), con fecha, autor y resumen de bloques. Para deshacer usa page_restore.',
             'scope' => 'read', 'inputSchema' => $obj(['slug' => $str('Slug de la página')], ['slug']),
             'handler' => fn(SiteService $s, array $a) => mcp_history_out(history_list($s, 'page', slugify((string) $a['slug']), $s->lang)),
         ],
@@ -434,7 +434,7 @@ function mcp_tools(): array
             },
         ],
         'code_history' => [
-            'description' => 'Historial del código personalizado: la versión actual y las ANTERIORES guardadas (la primera de la lista es la inmediatamente anterior). Para deshacer el último cambio usa code_restore sin id.',
+            'description' => 'Historial del código personalizado: la versión actual y las ANTERIORES guardadas: las 30 últimas y la primera de cada día con cambios, o sea, cómo estaba la web al empezar ese día (la primera de la lista es la inmediatamente anterior). Para deshacer el último cambio usa code_restore sin id.',
             'scope' => 'code', 'role' => 'admin', 'inputSchema' => $obj(),
             'handler' => function (SiteService $s, array $a) {
                 $h = site_code_history($s->id());
@@ -463,23 +463,28 @@ function mcp_tools(): array
                 $t = tpl_get($s->id());
                 return ['enabled' => $t['enabled'], 'base_assets' => $t['base_assets'], 'version' => $t['version'], 'layout' => $t['layout'], 'css' => $t['css'],
                     'starter_layout' => $t['layout'] === '' ? tpl_starter() : null, 'placeholders' => tpl_placeholders(),
+                    'draft' => ($d = tpl_draft($s->id())) ? ['layout' => $d['layout'], 'css' => $d['css'], 'base_assets' => $d['base_assets'], 'updated_at' => $d['updated_at']] : null,
                     'history' => tpl_history($s->id(), 10), 'preview_url' => tpl_preview_link($s),
-                    'tips' => 'Flujo: 1) template_update con layout+css (enabled=false) 2) revisa preview_url 3) template_update enabled=true. Deshacer: template_restore sin id. El contenido de cada página lo pintan los bloques (no lo copies en la plantilla). Pon el JavaScript con code_update js.'];
+                    'tips' => 'Flujo: 1) template_update con layout+css y enabled=false: queda en borrador y la web pública no cambia 2) revisa preview_url 3) template_update solo con enabled=true publica el borrador. Deshacer: template_restore sin id. El contenido de cada página lo pintan los bloques (no lo copies en la plantilla). Pon el JavaScript con code_update js.'];
             },
         ],
         'template_update' => [
-            'description' => 'Crea o cambia la plantilla HTML de la web. Solo cambian los campos enviados y layout/css se REEMPLAZAN enteros (lee antes template_get). Parte de template_get.starter_layout y conserva sus marcadores (no inventes otros): layout debe incluir {{{head}}} dentro de <head> (pone título, SEO y CSS: no los escribas a mano) y {{{content}}}. Prohibido <script>, atributos on…, javascript:, PHP. enabled=true la pone en marcha para todos los visitantes; con false solo se ve en preview_url. Cada cambio crea versión (template_restore para deshacer).',
+            'description' => 'Crea o cambia la plantilla HTML de la web. Solo cambian los campos enviados y layout/css se REEMPLAZAN enteros (lee antes template_get). Parte de template_get.starter_layout y conserva sus marcadores (no inventes otros): layout debe incluir {{{head}}} dentro de <head> (pone título, SEO y CSS: no los escribas a mano) y {{{content}}}. Prohibido <script>, atributos on…, javascript:, PHP. enabled=true la pone en marcha para todos los visitantes; enabled=false junto a layout/css la guarda en borrador (solo se ve en preview_url) y la que esté en marcha sigue igual; enabled=true sin nada más publica el borrador. Cada cambio crea versión (template_restore para deshacer).',
             'scope' => 'code', 'role' => 'admin', 'inputSchema' => $obj([
                 'layout' => $str('HTML completo de la plantilla con marcadores ({{{head}}}, {{{content}}}, {{#menu}}…{{/menu}}, {{site.name}}…). Máx. 100 KB'),
                 'css' => $str('CSS completo de la plantilla (máx. 200 KB). Se carga después del CSS del tema'),
-                'enabled' => ['type' => 'boolean', 'description' => 'true = la plantilla se usa en la web pública; false = solo vista previa'],
+                'enabled' => ['type' => 'boolean', 'description' => 'true = se publica; false con layout/css = borrador, la web pública no cambia; false sin nada más = apaga la plantilla y la web pasa al tema'],
                 'base_assets' => ['type' => 'boolean', 'description' => 'true (por defecto) = carga también el CSS/JS del tema para los bloques; false = empiezas de cero con tu CSS'],
                 'confirm_replace' => $str('No lo pongas de entrada: solo el código que te dé un rechazo por recorte (el servidor frena los reemplazos a medias)'),
             ]),
             'handler' => function (SiteService $s, array $a) {
-                mcp_guard_shrink(tpl_get($s->id()), $a, ['layout', 'css']);
-                $r = tpl_save($s->id(), array_intersect_key($a, array_flip(['layout', 'css', 'enabled', 'base_assets'])));
-                return ['version' => $r['version'], 'enabled' => $r['enabled'], 'warnings' => $r['warnings'], 'preview_url' => tpl_preview_link($s), 'live_url' => $s->url('/')];
+                mcp_guard_shrink(tpl_draft($s->id()) ?? tpl_get($s->id()), $a, ['layout', 'css']);
+                $was = tpl_get($s->id())['enabled'];
+                $r = tpl_update($s->id(), array_intersect_key($a, array_flip(['layout', 'css', 'enabled', 'base_assets'])));
+                $note = !empty($r['draft_saved']) ? 'Guardado en BORRADOR: la web pública sigue igual, con la versión ' . $r['version'] . '. Revisa preview_url y, si está bien, template_update con enabled=true (sin layout ni css) lo publica.'
+                    : (!empty($r['draft_published']) ? 'Borrador publicado: ya lo ven los visitantes. Deshacer: template_restore sin id.'
+                    : ($was && !$r['enabled'] ? 'Plantilla APAGADA: la web pública ha pasado al aspecto del tema. Si no era la intención: template_restore sin id.' : ''));
+                return ['version' => $r['version'], 'enabled' => $r['enabled'], 'note' => $note, 'warnings' => $r['warnings'], 'preview_url' => tpl_preview_link($s), 'live_url' => $s->url('/')];
             },
         ],
         'template_restore' => [
