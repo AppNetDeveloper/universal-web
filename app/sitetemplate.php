@@ -29,7 +29,7 @@ function tpl_get(int $siteId): array
         : ['site_id' => $siteId, 'enabled' => false, 'base_assets' => true, 'layout' => '', 'css' => '', 'version' => 0, 'updated_at' => ''];
 }
 
-function tpl_history(int $siteId, int $limit = 30): array
+function tpl_history(int $siteId, int $limit = TPL_HISTORY_KEEP + HISTORY_DAYS): array
 {
     return rows('SELECT id, version, enabled, actor_name, created_at, LENGTH(layout) AS layout_size, LENGTH(css) AS css_size FROM site_template_history
         WHERE site_id = ? ORDER BY id DESC LIMIT ' . max(1, min(100, $limit)), [$siteId]);
@@ -77,7 +77,7 @@ function tpl_validate(string $layout, string $css): array
     $unknown = tpl_unknown_markers(tpl_parse($layout));
     if ($unknown) $warn[] = t('Estos marcadores no existen y saldrán vacíos: {list}. Los válidos están en template_get (placeholders)', ['list' => implode(', ', $unknown)]);
     if (!preg_match('/\{\{\{\s*credit\s*\}\}\}/', $layout)) $warn[] = t('No hay {{{credit}}}: el crédito se añade al final de la página (lo exige la licencia)');
-    if (!preg_match('/<h1|\{\{\{\s*content/i', $layout)) $warn[] = t('Revisa que cada página tenga un solo <h1> (lo pone el contenido)');
+    if (preg_match('/<h1[\s>]/i', $layout)) $warn[] = t('La plantilla lleva un <h1>: cada página ya pone el suyo (la portada o, sin portada, su título) y saldrán dos');
     if (!preg_match('/\{\{\{\s*(menu_html|utility_menu_html)\s*\}\}\}|\{\{#\s*menu\s*\}\}/', $layout)) $warn[] = t('La plantilla no muestra el menú de la web');
     if (!preg_match('/<html[^>]*lang=/i', $layout)) $warn[] = t('Pon <html lang="{{lang}}"> para que buscadores y lectores de pantalla sepan el idioma');
     return $warn;
@@ -98,7 +98,7 @@ function tpl_save(int $siteId, array $in): array
         // También el estado inicial (sin plantilla): así «deshacer» el primer cambio vuelve a no tener plantilla.
         insert('site_template_history', ['site_id' => $siteId, 'version' => $cur['version'], 'layout' => $cur['layout'], 'css' => $cur['css'],
             'enabled' => (int) $cur['enabled'], 'base_assets' => (int) $cur['base_assets'], 'actor_name' => Actor::$name, 'created_at' => now()]);
-        q('DELETE FROM site_template_history WHERE site_id = ? AND id NOT IN (SELECT id FROM site_template_history WHERE site_id = ? ORDER BY id DESC LIMIT ' . TPL_HISTORY_KEEP . ')', [$siteId, $siteId]);
+        history_prune('site_template_history', 'site_id = ?', [$siteId], TPL_HISTORY_KEEP);
         q('INSERT INTO site_template (site_id, enabled, base_assets, layout, css, version, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(site_id) DO UPDATE SET enabled = excluded.enabled, base_assets = excluded.base_assets, layout = excluded.layout, css = excluded.css,
             version = excluded.version, updated_at = excluded.updated_at',
@@ -110,6 +110,59 @@ function tpl_save(int $siteId, array $in): array
     }
     audit($siteId, 'design.template', 'v' . ($cur['version'] + 1), ['enabled' => $new['enabled']]);
     return tpl_get($siteId) + ['warnings' => $warnings];
+}
+
+// ---------------------------------------------------------------- borrador (con la web en marcha)
+
+/**
+ * Borrador de la plantilla: permite preparar y revisar un cambio sin tocar la que ven los visitantes. Antes, guardar con
+ * enabled=false sobre una plantilla activa la APAGABA y la web pública salía con el tema por defecto hasta activarla.
+ */
+function tpl_draft(int $siteId): ?array
+{
+    $r = row('SELECT * FROM site_template_draft WHERE site_id = ?', [$siteId]);
+    return $r ? ['base_assets' => (bool) $r['base_assets'], 'enabled' => false, 'version' => tpl_get($siteId)['version'], 'draft' => true] + $r : null;
+}
+
+/** Guarda el borrador: parte del que hubiera (si la activa no ha cambiado desde entonces) o de la plantilla activa. Devuelve los avisos de la validación. */
+function tpl_draft_save(int $siteId, array $in): array
+{
+    $live = tpl_get($siteId);
+    $draft = tpl_draft($siteId);
+    $new = $draft && (int) $draft['base_version'] === $live['version'] ? $draft : $live;
+    foreach (['layout', 'css'] as $k) if (array_key_exists($k, $in)) $new[$k] = str_replace(["\r\n", "\r"], "\n", (string) $in[$k]);
+    if (array_key_exists('base_assets', $in)) $new['base_assets'] = filter_var($in['base_assets'], FILTER_VALIDATE_BOOLEAN);
+    $warnings = tpl_validate($new['layout'], $new['css']);
+    q('INSERT INTO site_template_draft (site_id, base_assets, layout, css, base_version, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT(site_id) DO UPDATE SET base_assets = excluded.base_assets, layout = excluded.layout, css = excluded.css, base_version = excluded.base_version, updated_at = excluded.updated_at',
+        [$siteId, (int) $new['base_assets'], $new['layout'], $new['css'], $live['version'], now()]);
+    audit($siteId, 'design.template_draft', '');
+    return $warnings;
+}
+
+/**
+ * Guardado desde fuera (MCP): con la plantilla activa, enabled=false junto a cambios es «déjame revisarlo antes» → borrador;
+ * enabled=true publica lo enviado o, si no se envía nada más, el borrador. enabled=false SIN cambios sí la apaga.
+ */
+function tpl_update(int $siteId, array $in): array
+{
+    $live = tpl_get($siteId);
+    $content = array_intersect_key($in, array_flip(['layout', 'css', 'base_assets']));
+    $on = array_key_exists('enabled', $in) ? filter_var($in['enabled'], FILTER_VALIDATE_BOOLEAN) : null;
+    if ($live['enabled'] && $on === false && $content) {
+        $warnings = tpl_draft_save($siteId, $content);
+        return $live + ['warnings' => $warnings, 'draft_saved' => true];
+    }
+    $draft = $on === true ? tpl_draft($siteId) : null;
+    // Con el borrador hecho sobre una versión vieja, publicarlo se llevaría por delante lo cambiado después.
+    if ($draft && (int) $draft['base_version'] !== $live['version'] && !isset($content['layout'], $content['css'])) {
+        throw new UwError('La plantilla ha cambiado desde que guardaste el borrador (era la versión ' . (int) $draft['base_version'] . ' y ahora es la ' . $live['version']
+            . '): publicarlo desharía esos cambios. No se ha publicado nada. Lee template_get, vuelve a aplicar tu cambio sobre layout y css y guárdalo otra vez con enabled=false.');
+    }
+    if ($draft) $in = $content + ['layout' => $draft['layout'], 'css' => $draft['css'], 'base_assets' => $draft['base_assets'], 'enabled' => true];
+    $r = tpl_save($siteId, $in);
+    if ($draft) q('DELETE FROM site_template_draft WHERE site_id = ?', [$siteId]);
+    return $r + ['draft_published' => (bool) $draft];
 }
 
 /** Deshace: sin id vuelve a la versión inmediatamente anterior. */
@@ -223,6 +276,7 @@ function tpl_render_nodes(array $nodes, array $ctx, array $raw): string
 function tpl_active(SiteService $svc): ?array
 {
     $t = tpl_get($svc->id());
+    if (tpl_preview_ok($svc) && ($d = tpl_draft($svc->id()))) return $d;
     if ($t['layout'] === '') return null;
     if ($t['enabled']) return $t;
     return tpl_preview_ok($svc) ? $t : null;
@@ -246,7 +300,9 @@ function tpl_render_page(SiteService $svc, array $tpl, string $content, string $
     $head = $seoHead;
     if ($tpl['base_assets']) foreach (theme_css_chain($site) as $css) $head .= '<link rel="stylesheet" href="' . e($css) . "\">\n";
     $head .= '<style>:root{--accent:' . e($accent) . "}</style>\n";
-    if (trim($tpl['css']) !== '') $head .= '<link rel="stylesheet" href="/site-assets/template.css?v=' . (int) $tpl['version'] . "\">\n";
+    // El CSS del borrador va dentro de la página (la validación impide </style>): /site-assets/template.css es el publicado.
+    if (!empty($tpl['draft'])) $head .= '<style>' . $tpl['css'] . "</style>\n";
+    elseif (trim($tpl['css']) !== '') $head .= '<link rel="stylesheet" href="/site-assets/template.css?v=' . (int) $tpl['version'] . "\">\n";
     $head .= site_code_head($svc);
     $bodyEnd = ($tpl['base_assets'] ? '<script src="' . e(theme_asset($site, 'site.js')) . "\" defer></script>\n" : '') . site_code_body_end($svc);
 
@@ -359,6 +415,8 @@ function tpl_placeholders(): array
         'datos' => ['{{site.name}}', '{{site.tagline}}', '{{site.logo}}', '{{site.home}}', '{{site.footer_text}}', '{{lang}}', '{{year}}', '{{path}}', '{{contact.email}}', '{{contact.phone}}', '{{contact.phone_link}}', '{{contact.address}}', '{{cta.label}} {{cta.url}}'],
         'listas' => ['{{#menu}}<a href="{{url}}" class="{{active_class}}">{{label}}</a>{{/menu}}', '{{#utility_menu}}…{{/utility_menu}}', '{{#social}}<a href="{{url}}">{{label}}</a>{{/social}}', '{{#langs}}<a href="{{url}}" hreflang="{{code}}">{{label}}</a>{{/langs}}'],
         'condiciones' => ['{{#site.tagline}}…{{/site.tagline}} solo si hay eslogan', '{{^site.logo}}…{{/site.logo}} solo si NO hay logo'],
+        'cuando_se_rellenan' => 'En cada visita y en todas las páginas. {{{head}}}, {{{content}}} y {{{credit}}} llevan tres llaves: con dos salen vacíos. {{{content}}} son los bloques de ESA página, con su <h1> (el del bloque hero o, si no hay hero, el título de la página): no pongas otro <h1> en la plantilla. {{{credit}}} es el crédito de la licencia; si falta, se añade al final. {{path}} es la dirección de la página que se ve (/, /contacto…). Un dato sin rellenar en los ajustes sale vacío: envuélvelo en {{#dato}}…{{/dato}}.',
+        'una_sola_pagina' => 'La plantilla es la misma para toda la web. Para que algo cambie solo en una página: <body data-path="{{path}}"> y en el CSS body[data-path="/contacto"] .clase { … }',
         'no_permitido' => ['<script> (usa code_update js)', 'atributos on…', 'javascript: / data:', 'PHP', '<base>, <object>, <embed>, <meta http-equiv>'],
         'clases_del_contenido' => 'El contenido usa las clases del tema (section, container, card, btn, grid…). Con base_assets=true se carga el CSS/JS del tema; ponlo a false para empezar de cero con tu CSS.',
     ];

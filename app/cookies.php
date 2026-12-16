@@ -160,6 +160,8 @@ function cookies_banner(SiteService $svc): string
   function js(src, attrs) { var s = document.createElement('script'); s.async = true; s.src = src; for (var k in attrs || {}) s.setAttribute(k, attrs[k]); document.head.appendChild(s); }
   function apply(v) {
     var ids = C.ids;
+    // La etiqueta de Google ya cargada sigue viva hasta salir de la página: así deja de registrar cosas nuevas.
+    if (ids.ga4) window['ga-disable-' + ids.ga4] = !v.analytics;
     window.dataLayer = window.dataLayer || [];
     if (!window.gtag) window.gtag = function () { dataLayer.push(arguments); };
     if (ids.ga4 || ids.gtm) gtag('consent', 'update', {

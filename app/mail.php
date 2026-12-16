@@ -412,3 +412,11 @@ function form_notify(SiteService $svc, int $messageId, bool $firstTime = true): 
     q('UPDATE messages SET mail_status = ?, mail_error = ? WHERE id = ?', [$status, mb_substr($error, 0, 1000), $messageId]);
     return $status;
 }
+
+/** Estado de los formularios en recuentos, sin datos personales: lo que hace falta para saber si alguien se entera de los mensajes. */
+function forms_health(SiteService $svc): array
+{
+    $n = fn(string $sql, array $p = []) => (int) val('SELECT COUNT(*) FROM messages WHERE site_id = ? AND ' . $sql, [$svc->id(), ...$p]);
+    return ['messages_unread' => $n('is_read = 0'), 'email_notifications' => (bool) form_config_raw($svc->id())['notify_enabled'],
+        'email_failed_30d' => $n("mail_status = 'failed' AND created_at >= ?", [date('Y-m-d H:i:s', time() - 30 * 86400)])];
+}

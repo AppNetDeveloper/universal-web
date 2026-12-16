@@ -1,6 +1,6 @@
 <section class="section block-testimonials">
   <div class="container">
-    <?php if ($d['title']): ?><div class="section-head"><h2><?= e($d['title']) ?></h2></div><?php endif; ?>
+    <?php include theme_file($site['theme'], 'blocks/_head.php'); ?>
     <div class="grid testimonials<?= count($d['items']) === 1 ? ' single' : '' ?>">
       <?php foreach ($d['items'] as $it): ?>
       <figure class="testimonial reveal">

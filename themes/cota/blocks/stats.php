@@ -2,6 +2,7 @@
 <?php if ($d['items']): ?>
 <section class="section-tight block-stats">
   <div class="container">
+    <?php include theme_file($site['theme'], 'blocks/_head.php'); ?>
     <dl class="stats">
       <?php foreach ($d['items'] as $it):
         $v = trim((string) $it['value']);

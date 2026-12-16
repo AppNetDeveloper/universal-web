@@ -16,6 +16,7 @@ require UW_ROOT . '/app/mail.php';
 require UW_ROOT . '/app/security.php';
 require UW_ROOT . '/app/customize.php';
 require UW_ROOT . '/app/sitetemplate.php';
+require UW_ROOT . '/app/cambios.php';
 require UW_ROOT . '/app/backup.php';
 require UW_ROOT . '/app/offsite.php';
 require UW_ROOT . '/app/twofa.php';

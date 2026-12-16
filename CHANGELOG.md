@@ -2,6 +2,40 @@
 
 ## [Sin publicar]
 
+### Historial: la versión buena ya no se pierde en una tarde de retoques
+- Además de las 30 últimas versiones se guarda **la primera de cada día con cambios** (60 días): cómo estaba la web al
+  empezar ese día. Vale para páginas, entradas, código propio y plantilla HTML. Visto en osteofutura.com: el diseño
+  anterior se echó en falta a los cuatro días y decenas de retoques ya lo habían sacado del historial.
+
+### Plantilla HTML: revisar un cambio ya no apaga la web
+- **Borrador**: `template_update` con `layout`/`css` y `enabled=false` sobre una plantilla en marcha la dejaba apagada y
+  la web pública salía con el tema por defecto (era justo el flujo que recomendaba `template_get`). Ahora se guarda en
+  borrador, solo se ve en `preview_url`, y `enabled=true` sin nada más lo publica. Si la plantilla cambió entretanto,
+  no se publica y se explica. `enabled=false` a secas sigue apagándola, y la respuesta lo dice.
+
+### Cambiar una web publicada: qué se ha quitado y cómo volver
+- `code_update`, `code_restore`, `template_update`, `template_restore`, `page_save` y `page_patch` devuelven `previous_saved`:
+  qué versión queda guardada y **la llamada exacta para volver**. `code_update` ya no repite el código entero en la respuesta
+  (podía pesar 400 KB): da versión y tamaños; el código se lee con `code_get`.
+- **Avisos (`warnings`) si lo quitado daba aspecto a la web**: JavaScript que escribía contenido o estilos, CSS de clases que
+  las páginas usan, hojas de estilo del `<head>`. También el recorte por escalones: cuánto se ha quitado en todo el día y la
+  versión con la que empezó. Son avisos, no frenos. Visto en osteofutura.com: se retiró el JS que maquetaba la web y nadie lo vio.
+- **La copia de seguridad de una web incluye la plantilla HTML**, su borrador, su historial y las redirecciones (antes no, y
+  restaurarla no devolvía el diseño). Una copia antigua deja la plantilla que haya y lo avisa.
+- **Seguridad:** al restaurar una copia, las direcciones de páginas, entradas y redirecciones y la plantilla pasan por las mismas
+  reglas que al crearlas a mano, y la publicación estática rechaza cualquier ruta que salga de su carpeta. Una copia
+  manipulada podía escribir ficheros `.json` o `.md` fuera de la carpeta de la web (slug de una página con `../`).
+- `site_check`, `site_get` (`forms`) y la portada del panel avisan de **mensajes sin leer con los avisos por correo apagados**
+  y de avisos que no se pudieron enviar. Solo recuentos.
+- `page_save`/`page_patch` avisan de HTML pegado en un campo de texto, y la plantilla, de un `<h1>` fijo (saldrían dos).
+- `template_get` explica cuándo se rellena cada marcador, cómo ver cualquier página con la vista previa y cómo acotar un
+  cambio a una sola página con `{{path}}`.
+- Bloques **Cifras** y **Testimonios**: antetítulo, título y subtítulo opcionales. Sin ellos salen igual que antes.
+
+### Aviso de cookies
+- Al retirar el permiso, la etiqueta de Google Analytics ya cargada deja de registrar cosas nuevas sin esperar
+  a salir de la página (lo registrado con permiso segundos antes aún puede enviarse).
+
 ## [0.5.7] — 2026-12
 
 ### `page_patch` por MCP, más tolerante

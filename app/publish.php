@@ -162,6 +162,8 @@ function publish_build(SiteService $svc): array
     if (!mkdir($dir, 0750, true)) throw new UwError('No se puede crear la carpeta de generación');
     $files = 0;
     $put = function (string $rel, string $content) use ($dir, &$files) {
+        // Las rutas salen de la base de datos (páginas, redirecciones), que puede venir de una copia manipulada: nunca fuera de $dir.
+        if (preg_match('#(^|/)\.\.(/|$)|\\\\|[\x00-\x1f\x7f]#', $rel)) throw new UwError('No se ha publicado nada: la web tiene una dirección no válida («' . mb_substr((string) preg_replace('/[\x00-\x1f\x7f]/', '?', $rel), 0, 120) . '»). Corrígela en Páginas, Blog o Redirecciones');
         $f = $dir . '/' . ltrim($rel, '/');
         if (!is_dir(dirname($f))) mkdir(dirname($f), 0750, true);
         file_put_contents($f, $content);

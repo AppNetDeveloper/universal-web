@@ -46,7 +46,7 @@ function site_code_save(int $siteId, array $in): array
             'site_id' => $siteId, 'version' => $cur['version'], 'css' => $cur['css'], 'js' => $cur['js'],
             'head_html' => $cur['head_html'], 'favicon' => $cur['favicon'], 'actor_name' => Actor::$name, 'created_at' => now(),
         ]);
-        q('DELETE FROM site_code_history WHERE site_id = ? AND id NOT IN (SELECT id FROM site_code_history WHERE site_id = ? ORDER BY id DESC LIMIT ' . CODE_HISTORY_KEEP . ')', [$siteId, $siteId]);
+        history_prune('site_code_history', 'site_id = ?', [$siteId], CODE_HISTORY_KEEP);
         $version = $cur['version'] + 1;
         $data = $new + ['version' => $version, 'updated_at' => now()];
         if ($cur['version'] > 0 || row('SELECT 1 FROM site_code WHERE site_id = ?', [$siteId])) update('site_code', $data, 'site_id = ?', [$siteId]);
@@ -60,7 +60,7 @@ function site_code_save(int $siteId, array $in): array
     return site_code($siteId);
 }
 
-function site_code_history(int $siteId, int $limit = 30): array
+function site_code_history(int $siteId, int $limit = CODE_HISTORY_KEEP + HISTORY_DAYS): array
 {
     return rows('SELECT id, version, actor_name, created_at, LENGTH(css) AS css_size, LENGTH(js) AS js_size, LENGTH(head_html) AS head_size
         FROM site_code_history WHERE site_id = ? ORDER BY id DESC LIMIT ' . max(1, min(100, $limit)), [$siteId]);
