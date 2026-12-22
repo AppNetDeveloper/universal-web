@@ -2,6 +2,16 @@
 
 ## [Sin publicar]
 
+## [0.5.9] — 2026-12
+
+### Páginas guardadas con una versión anterior: vuelve a salir su versión para las IAs
+- Desde la 0.5.8, una página con el bloque **Cifras** guardada antes de actualizar respondía **error 500** en su copia Markdown
+  (`/md/….md`), a los agentes de IA (ChatGPT, Claude, Perplexity…) y en `/llms-full.txt`, y hacía fallar la auditoría GEO,
+  `seo_autofix` y la publicación estática. Los visitantes veían la web bien; en **Errores** salía `Undefined array key "title"`
+  (`app/geo.php:69`). La causa: Cifras ganó un título opcional y esas páginas no lo traían.
+- **Arreglo para todos los bloques y campos**: al leer una página, los campos que su bloque no tenía cuando se guardó quedan
+  vacíos. No hay que volver a guardar nada, y lo guardado, las fechas y el historial no cambian.
+
 ## [0.5.8] — 2026-12
 
 ### Historial: la versión buena ya no se pierde en una tarde de retoques
