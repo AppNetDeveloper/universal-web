@@ -192,6 +192,36 @@ function sanitize_fields(array $fields, array $data): array
     return $out;
 }
 
+/**
+ * Bloques tal como están guardados → con todos los campos que su tipo tiene hoy. Una página guardada antes de que un bloque
+ * ganara un campo no lo trae, y quien lo lee (Markdown para IAs, auditorías, API) contaba con él. Se completa al leer, en un
+ * solo sitio (SiteService::decodePage): lo que falta queda vacío, lo guardado no se cambia y un tipo desconocido se respeta.
+ */
+function complete_blocks(mixed $blocks): array
+{
+    $types = block_types();
+    $out = [];
+    foreach (is_array($blocks) ? $blocks : [] as $b) {
+        if (!is_array($b) || !is_string($b['type'] ?? null)) continue; // igual que render_blocks: no se puede pintar
+        $data = is_array($b['data'] ?? null) ? $b['data'] : [];
+        $out[] = ['type' => $b['type'], 'data' => isset($types[$b['type']]) ? complete_fields($types[$b['type']]['fields'], $data) : $data] + $b;
+    }
+    return $out;
+}
+
+function complete_fields(array $fields, array $data): array
+{
+    foreach ($fields as $f) {
+        $v = $data[$f['name']] ?? null;
+        $data[$f['name']] = match ($f['type']) {
+            'list' => array_map(fn($it) => complete_fields($f['fields'], $it), array_values(array_filter(is_array($v) ? $v : [], 'is_array'))),
+            'number' => is_numeric($v) ? (int) $v : 0,
+            default => is_scalar($v) ? (string) $v : '',
+        };
+    }
+    return $data;
+}
+
 /** Añade versiones *_html de los campos Markdown (útil para fronts externos). */
 function blocks_with_html(array $blocks, ?SiteService $svc = null): array
 {
@@ -1170,7 +1200,7 @@ final class SiteService
     private function decodePage(?array $p): ?array
     {
         if (!$p) return null;
-        $p['blocks'] = json_dec($p['blocks']);
+        $p['blocks'] = complete_blocks(json_dec($p['blocks']));
         $p['seo'] = sanitize_seo(json_dec($p['seo']));
         $p['public_path'] = $this->itemPath('page', $p['slug'], $p['lang'], (string) ($p['path'] ?? ''));
         $p['url'] = $this->url($p['public_path']);
@@ -1226,9 +1256,11 @@ final class SiteService
         if (!in_array($status, ['draft', 'published'], true)) throw new UwError("status debe ser 'draft' o 'published'");
         $path = array_key_exists('path', $in) ? $this->validatePath('page', $slug, $lang, (string) $in['path'], (int) $id) : ($cur ? $this->validatePath('page', $slug, $lang, (string) $cur['path'], (int) $id) : '');
 
+        // Sin bloques nuevos se conserva lo guardado tal cual: $cur los trae completados y parecería un cambio de contenido
+        $stored = $cur ? (string) val('SELECT blocks FROM pages WHERE id = ? AND site_id = ?', [$id, $this->id()]) : '[]';
         $data = [
             'slug' => $slug, 'lang' => $lang, 'title' => $title, 'status' => $status, 'path' => $path, 'updated_at' => now(),
-            'blocks' => json_enc(array_key_exists('blocks', $in) ? sanitize_blocks($in['blocks']) : ($cur['blocks'] ?? [])),
+            'blocks' => array_key_exists('blocks', $in) ? json_enc(sanitize_blocks($in['blocks'])) : $stored,
             'seo' => json_enc(sanitize_seo($in['seo'] ?? [], $cur['seo'] ?? [])),
         ];
         $changed = true;
