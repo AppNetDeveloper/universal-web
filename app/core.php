@@ -8,7 +8,7 @@ declare(strict_types=1);
  */
 
 const UW_VERSION = '0.5.9';
-const UW_SCHEMA = 17;
+const UW_SCHEMA = 18;
 const UW_AUTHOR_URL = 'https://www.bionicadri.com';
 const UW_DEMO_URL = 'https://bionicadri.com/contacto.html#formulario';
 
@@ -265,6 +265,12 @@ function migrate(): void
     // v17: borrador de la plantilla HTML (se prepara y revisa sin apagar la que está en marcha)
     db()->exec("CREATE TABLE IF NOT EXISTS site_template_draft (site_id INTEGER PRIMARY KEY REFERENCES sites(id) ON DELETE CASCADE,
         base_assets INTEGER NOT NULL DEFAULT 1, layout TEXT NOT NULL DEFAULT '', css TEXT NOT NULL DEFAULT '', base_version INTEGER NOT NULL DEFAULT 0, updated_at TEXT)");
+    // v18: repeticiones de cada error por día (para contar los últimos 7 días y no toda su vida). De lo anterior solo se
+    // sabe cuándo pasó por última vez: cuenta una vez ese día.
+    db()->exec("CREATE TABLE IF NOT EXISTS site_error_days (error_id INTEGER NOT NULL REFERENCES site_errors(id) ON DELETE CASCADE,
+        day TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 1, PRIMARY KEY (error_id, day));
+        INSERT OR IGNORE INTO site_error_days (error_id, day, count) SELECT id, substr(last_at, 1, 10), 1 FROM site_errors
+            WHERE id NOT IN (SELECT error_id FROM site_error_days)");
     q("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema_version', ?)", [(string) UW_SCHEMA]);
 }
 
