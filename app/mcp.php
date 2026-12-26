@@ -584,9 +584,9 @@ function mcp_tools(): array
             'handler' => fn(SiteService $s, array $a) => site_check($s),
         ],
         'errors_list' => [
-            'description' => 'La «consola» de la web: errores reales registrados en los navegadores de los visitantes (JavaScript, archivos que no cargan) y en el servidor (PHP), agrupados con contador y fecha. source: js, resource o php. Revísalo tras tocar el código personalizado (code_update) o la plantilla.',
+            'description' => 'La «consola» de la web: errores reales registrados en los navegadores de los visitantes (JavaScript, archivos que no cargan) y en el servidor (PHP), agrupados con contador y fecha (count es el total desde first_at, no de la última semana). source: js, resource o php. Un archivo que «no carga» y que responde bien al pedirlo suele ser del navegador de quien visitaba (bloqueador, conexión cortada, un lector automático que no descarga imágenes), no de la web. Revísalo tras tocar el código personalizado (code_update) o la plantilla.',
             'scope' => 'read', 'inputSchema' => $obj(['source' => ['type' => 'string', 'enum' => ['js', 'resource', 'php']], 'limit' => ['type' => 'integer']]),
-            'handler' => fn(SiteService $s, array $a) => ['errors' => errors_list($s->id(), (string) ($a['source'] ?? ''), (int) ($a['limit'] ?? 50))],
+            'handler' => fn(SiteService $s, array $a) => errors_report($s->id(), (string) ($a['source'] ?? ''), (int) ($a['limit'] ?? 50)),
         ],
         'errors_clear' => [
             'description' => 'Vacía el registro de errores de la web (después de corregirlos), para ver si vuelven a aparecer.',

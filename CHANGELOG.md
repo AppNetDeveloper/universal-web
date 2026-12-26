@@ -2,6 +2,13 @@
 
 ## [Sin publicar]
 
+### Errores: se apunta el archivo que falló de verdad y las cuentas dicen de qué son
+- Con fotos adaptadas al móvil, el aviso de «no carga» guardaba la foto original aunque la que fallara fuera la versión
+  pequeña. Ahora guarda la que falló (cada versión, en su fila) y la original queda en el detalle.
+- `site_check` cuenta solo los últimos 7 días (sumaba todas las repeticiones desde el principio) y separa archivos,
+  JavaScript y servidor. De lo anterior a actualizar solo consta la última vez de cada error: cuenta una.
+- `errors_list` dice la versión de Universal Web y, si un fallo de PHP está en `app/`, que es de la plataforma.
+
 ## [0.5.9] — 2026-12
 
 ### Páginas guardadas con una versión anterior: vuelve a salir su versión para las IAs

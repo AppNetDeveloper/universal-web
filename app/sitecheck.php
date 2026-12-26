@@ -26,7 +26,10 @@ function errors_record(int $siteId, string $source, string $message, string $url
         q('INSERT INTO site_errors (site_id, hash, source, message, url, detail, count, first_at, last_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)
             ON CONFLICT(site_id, hash) DO UPDATE SET count = count + 1, last_at = excluded.last_at, detail = excluded.detail, url = excluded.url',
             [$siteId, $hash, $source, $message, $url, mb_substr($detail, 0, 1000), now(), now()]);
+        q('INSERT INTO site_error_days (error_id, day, count) SELECT id, ?, 1 FROM site_errors WHERE site_id = ? AND hash = ?
+            ON CONFLICT(error_id, day) DO UPDATE SET count = count + 1', [substr(now(), 0, 10), $siteId, $hash]);
         if (random_int(1, 20) === 1) {
+            q('DELETE FROM site_error_days WHERE day < ?', [date('Y-m-d', time() - 30 * 86400)]);
             q('DELETE FROM site_errors WHERE site_id = ? AND id NOT IN (SELECT id FROM site_errors WHERE site_id = ? ORDER BY last_at DESC LIMIT ' . ERRORS_KEEP . ')', [$siteId, $siteId]);
         }
     } catch (Throwable) {
@@ -40,6 +43,29 @@ function errors_list(int $siteId, string $source = '', int $limit = 50): array
     $p = [$siteId];
     if ($source !== '') { $sql .= ' AND source = ?'; $p[] = $source; }
     return rows($sql . ' ORDER BY last_at DESC LIMIT ' . max(1, min(200, $limit)), $p);
+}
+
+/** Repeticiones de hoy y los 6 días anteriores, por origen: ['resource' => n, 'js' => n, 'php' => n] (solo los que hay). */
+function errors_recent(int $siteId): array
+{
+    $out = [];
+    foreach (rows('SELECT e.source AS source, SUM(d.count) AS n FROM site_error_days d JOIN site_errors e ON e.id = d.error_id
+        WHERE e.site_id = ? AND d.day >= ? GROUP BY e.source', [$siteId, date('Y-m-d', time() - 6 * 86400)]) as $r) $out[$r['source']] = (int) $r['n'];
+    return $out;
+}
+
+/** errors_list para la IA: versión de la plataforma y, si algún fallo está en su código, qué hacer. */
+function errors_report(int $siteId, string $source = '', int $limit = 50): array
+{
+    $errors = errors_list($siteId, $source, $limit);
+    $out = ['universal_web_version' => UW_VERSION, 'errors' => $errors];
+    // «app/…:línea» es el núcleo de Universal Web: ahí no llega nada que se edite en una web
+    if (array_filter($errors, fn($e) => $e['source'] === 'php' && str_starts_with($e['detail'], 'app/'))) {
+        $out['platform_note'] = 'Los errores de PHP cuyo detail empieza por app/ son de Universal Web (la plataforma), no de esta web: no se arreglan '
+            . 'cambiando páginas, plantilla ni código propio. Díselo a la persona y que avise a soporte con universal_web_version, message, detail y last_at. '
+            . 'Si last_at es anterior a la última actualización puede estar ya corregido: errors_clear y mira si vuelve.';
+    }
+    return $out;
 }
 
 function errors_clear(int $siteId): int
@@ -67,7 +93,8 @@ function errors_beacon_js(): string
   }
   window.addEventListener('error', function (ev) {
     var t = ev.target;
-    if (t && t !== window && (t.src || t.href)) send('resource', (t.tagName || 'archivo').toLowerCase() + ' no carga', t.src || t.href, '');
+    // Con srcset, el archivo que falló es currentSrc (la versión pequeña), no src: es el que hay que mirar.
+    if (t && t !== window && (t.src || t.href)) send('resource', (t.tagName || 'archivo').toLowerCase() + ' no carga', t.currentSrc || t.src || t.href, t.currentSrc && t.src && t.currentSrc !== t.src ? 'src: ' + t.src : '');
     else send('js', ev.message || 'Error', (ev.filename || '') + (ev.lineno ? ':' + ev.lineno : ''), ev.error && ev.error.stack);
   }, true);
   window.addEventListener('unhandledrejection', function (ev) { var r = ev.reason || {}; send('js', 'Promesa rechazada: ' + (r.message || r), '', r.stack); });
@@ -207,9 +234,13 @@ function site_check(SiteService $svc, int $maxPages = 60, ?array $onlyPaths = nu
         if ($f['email_failed_30d']) $add('warning', 'Formularios', "{$f['email_failed_30d']} aviso(s) de mensajes nuevos no se pudo enviar por correo en 30 días: los mensajes están guardados en el panel → Mensajes", 'revisa el correo de salida en el panel → Formularios (tiene botón de prueba) y reenvía desde Mensajes');
         if ($f['messages_unread'] && !$f['email_notifications']) $add('warning', 'Formularios', "{$f['messages_unread']} mensaje(s) sin leer y los avisos por correo están apagados: nadie se entera cuando escribe un cliente", 'dilo a la persona; se activan en el panel → Formularios');
     }
-    // Errores recientes de visitantes y del servidor
-    $recent = (int) val("SELECT COALESCE(SUM(count), 0) FROM site_errors WHERE site_id = ? AND last_at >= datetime('now', '-7 days')", [$svc->id()]);
-    if ($onlyPaths === null && $recent > 0) $add('warning', 'Visitantes', "$recent error(es) en los últimos 7 días en navegadores o en el servidor", 'consulta errors_list');
+    // Errores recientes de visitantes y del servidor, por origen: un archivo que no carga no es un error de JavaScript
+    $recent = $onlyPaths === null ? errors_recent($svc->id()) : [];
+    $parts = [];
+    foreach (['resource' => 'archivo(s) que no cargaron en visitantes', 'js' => 'de JavaScript en visitantes', 'php' => 'del servidor (PHP)'] as $source => $label) {
+        if (!empty($recent[$source])) $parts[] = "{$recent[$source]} $label";
+    }
+    if ($parts) $add('warning', 'Visitantes', 'En los últimos 7 días: ' . implode(', ', $parts), 'consulta errors_list');
     $errors = count(array_filter($issues, fn($i) => $i['severity'] === 'error'));
     return ['checked' => count($paths), 'issues' => $issues,
         'summary' => $issues ? count($issues) . " aviso(s), $errors grave(s), en " . count($paths) . ' página(s)' : 'Sin fallos en ' . count($paths) . ' página(s)'];
