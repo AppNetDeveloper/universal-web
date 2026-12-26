@@ -15,6 +15,16 @@ declare(strict_types=1);
 // La clave privada NUNCA va en el repositorio. Si no existe, se crea con --init-key (permisos 600) y se muestra la pública,
 // que va en app/update.php (UPDATE_PUBLIC_KEY). Con una clave cuya pública no es la del código, el panel rechazará el
 // paquete: la herramienta se niega salvo con --other-key (solo para pruebas).
+//
+// Firmar en la bóveda del gateway (la clave privada no está en esta máquina; hace falta una ventana abierta):
+//   UW_FIRMAR_POR_GATEWAY=1 php bin/release [--out=dist] [--src=.]
+// Manda a POST <GW_BOVEDA_URL>/boveda/firmar (por defecto https://api.bionicadri.com) los datos de la versión con el token
+// de consumidor de GW_BOVEDA_TOKEN_FILE (por defecto /root/.config/adri-boveda/agente-adri.token, permisos 600). El gateway
+// arma el JSON (antepone format y name) y lo firma; aquí se comprueba con UPDATE_PUBLIC_KEY y que es nuestra versión antes
+// de escribir nada. Una versión NUEVA pide además un toque de la llave física: el gateway contesta 202 con un enlace, aquí
+// se enseña y se espera (5 min y medio como mucho) repitiendo la misma petición. Si la versión ya estaba firmada con el
+// mismo zip, devuelve la firma original (con su released_at).
+// Con esta opción no se lee ninguna clave local: --key, --other-key e --init-key son un error.
 
 if (PHP_SAPI !== 'cli') exit(1);
 $o = [];
@@ -26,6 +36,11 @@ if (!class_exists('ZipArchive')) $fail('este PHP no tiene la extensión zip');
 $src = realpath((string) ($o['src'] ?? dirname(__DIR__))) ?: $fail('carpeta --src no válida');
 $out = (string) ($o['out'] ?? "$src/dist");
 $keyFile = (string) ($o['key'] ?? '/root/.config/universal-web-release/ed25519.key');
+$gw = !in_array(strtolower(trim((string) getenv('UW_FIRMAR_POR_GATEWAY'))), ['', '0', 'no', 'false', 'off'], true);
+if ($gw) {
+    foreach (['key', 'other-key', 'init-key'] as $k) if (isset($o[$k])) $fail("con UW_FIRMAR_POR_GATEWAY no se usa ninguna clave local: quita --$k (o quita UW_FIRMAR_POR_GATEWAY)");
+    if (!function_exists('curl_init')) $fail('este PHP no tiene la extensión curl (hace falta para hablar con el gateway)');
+}
 
 if (isset($o['init-key'])) {
     if (is_file($keyFile)) $fail("ya existe $keyFile");
@@ -43,13 +58,21 @@ $version = $vm[1];
 preg_match('/const UW_SCHEMA = (\d+);/', $core, $sm);
 
 // Clave
+preg_match("/const UPDATE_PUBLIC_KEY = '([^']+)';/", (string) file_get_contents("$src/app/update.php"), $pm);
+if ($gw) {
+    // Sin clave local: la pública con la que se comprueba lo que firme el gateway es la del código que se publica
+    $pub = (string) ($pm[1] ?? '');
+    $pubRaw = base64_decode($pub, true);
+    if ($pubRaw === false || strlen($pubRaw) !== SODIUM_CRYPTO_SIGN_PUBLICKEYBYTES) $fail('no encuentro una UPDATE_PUBLIC_KEY válida en app/update.php');
+    $gwCfg = uw_gateway_config($fail); // URL y token se comprueban ANTES de construir nada
+} else {
 if (!is_file($keyFile)) $fail("no existe la clave $keyFile (créala con --init-key)");
 if ((fileperms($keyFile) & 0077) !== 0) $fail("la clave $keyFile debe tener permisos 600");
 $sk = base64_decode(trim((string) file_get_contents($keyFile)), true);
 if ($sk === false || strlen($sk) !== SODIUM_CRYPTO_SIGN_SECRETKEYBYTES) $fail('clave privada con formato no válido');
 $pub = base64_encode(sodium_crypto_sign_publickey_from_secretkey($sk));
-preg_match("/const UPDATE_PUBLIC_KEY = '([^']+)';/", (string) file_get_contents("$src/app/update.php"), $pm);
 if (($pm[1] ?? '') !== $pub && !isset($o['other-key'])) $fail("la clave no corresponde a UPDATE_PUBLIC_KEY de app/update.php (pública de esta clave: $pub)");
+}
 
 // Lista de archivos: lo que sigue Git (o, fuera de un repositorio, todo menos lo excluido)
 $exclude = '#^(data/|tests/|dist/|\.git|\.tools/|\.claude/|CLAUDE\.md$|bin/release$|deploy/(instalar\.php|instalar-vps\.sh|hacer_release\.sh)$|app/release-files\.json$|public/media/(?!\.htaccess$)|themes/\.stage-)#';
@@ -73,6 +96,16 @@ $manifestFiles = json_encode(['version' => $version, 'files' => $hashes], JSON_U
 @mkdir($out, 0755, true);
 $zipName = "universal-web-$version.zip";
 $zipPath = "$out/$zipName";
+// Con el gateway el zip se construye aparte y solo se pone en su sitio con la firma ya comprobada (si falla, dist/ queda como estaba)
+$zipFinal = $zipPath;
+if ($gw) {
+    $zipPath = "$out/.$zipName." . bin2hex(random_bytes(6)) . '.part';
+    $fail = function (string $msg) use ($zipPath): never { @unlink($zipPath); fwrite(STDERR, "Error: $msg\n"); exit(1); };
+    if (function_exists('pcntl_async_signals')) { // Ctrl+C mientras se espera el toque de la llave
+        pcntl_async_signals(true);
+        foreach ([SIGINT, SIGTERM] as $s) pcntl_signal($s, fn() => $fail('parado antes de firmar. No se ha escrito nada.'));
+    }
+}
 @unlink($zipPath);
 $z = new ZipArchive();
 if ($z->open($zipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) $fail('no puedo crear el zip');
@@ -86,23 +119,209 @@ foreach ($entries as $f) {
     $exec = $f !== 'app/release-files.json' && is_executable("$src/$f");
     $z->setExternalAttributesName($f, ZipArchive::OPSYS_UNIX, (($exec ? 0100755 : 0100644) << 16));
 }
-$z->close();
+if (!$z->close()) $fail("no puedo crear el zip en $out");
 
 // Resumen de cambios de esta versión, sacado de CHANGELOG.md («## [0.4.0] …» hasta la siguiente versión)
 $changelog = '';
 if (is_file("$src/CHANGELOG.md") && preg_match('/^## \[?' . preg_quote($version, '/') . '\]?[^\n]*\n(.*?)(?=^## \[?\d|\z)/ms', (string) file_get_contents("$src/CHANGELOG.md"), $cm)) $changelog = trim($cm[1]);
 
 $sha = hash_file('sha256', $zipPath);
+if ($sha === false) $fail('no puedo leer el zip que acabo de crear');
+if ($gw) {
+    $datos = ['version' => $version, 'file' => $zipName, 'sha256' => $sha, 'size' => filesize($zipPath), 'min_php' => '8.1',
+        'schema' => (int) ($sm[1] ?? 0), 'changelog' => mb_substr($changelog, 0, 20000), 'released_at' => gmdate('c')];
+    [$payload, $sig, $nota] = uw_gateway_sign($gwCfg, $datos, $pubRaw, $fail);
+    if (function_exists('pcntl_async_signals')) foreach ([SIGINT, SIGTERM] as $s) pcntl_signal($s, SIG_DFL); // firmado: Ctrl+C, el de siempre
+    if (!rename($zipPath, $zipFinal)) $fail("la versión está firmada pero no se pudo escribir $zipFinal: repite la orden, la firma será la misma");
+    $zipPath = $zipFinal;
+    if ($nota !== '') echo "Nota: $nota\n";
+} else {
 $payload = json_encode(['format' => 1, 'name' => 'universal-web', 'version' => $version, 'file' => $zipName, 'sha256' => $sha, 'size' => filesize($zipPath),
     'min_php' => '8.1', 'schema' => (int) ($sm[1] ?? 0), 'changelog' => mb_substr($changelog, 0, 20000), 'released_at' => gmdate('c')], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 $sig = sodium_crypto_sign_detached($payload, $sk);
 sodium_memzero($sk);
-file_put_contents("$out/universal-web-$version.update.json", json_encode(['payload' => base64_encode($payload), 'sig' => base64_encode($sig), 'public_key' => $pub], JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT) . "\n");
+}
+// Desde aquí la versión está firmada: si algo no se puede escribir, se dice y no se da por terminada
+$escribe = function (string $name, bool $ok) use ($fail, $gw, $out): void {
+    if (!$ok) $fail("la versión está firmada pero no se pudo escribir $out/$name: repite la orden" . ($gw ? ', la firma será la misma' : ''));
+};
+$envName = "universal-web-$version.update.json";
+$envelope = json_encode(['payload' => base64_encode($payload), 'sig' => base64_encode($sig), 'public_key' => $pub], JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT) . "\n";
+$part = "$out/.$envName.part";
+$done = file_put_contents($part, $envelope) === strlen($envelope) && rename($part, "$out/$envName");
+if (!$done) @unlink($part);
+$escribe($envName, $done);
 
 // Lo que usan los instaladores de un solo archivo
-copy($zipPath, "$out/universal-web.zip");
-foreach (['universal-web.zip', $zipName] as $f) file_put_contents("$out/$f.sha256", hash_file('sha256', "$out/$f") . "  $f\n");
+$escribe('universal-web.zip', copy($zipPath, "$out/universal-web.zip") && hash_file('sha256', "$out/universal-web.zip") === $sha);
+foreach (['universal-web.zip', $zipName] as $f) {
+    $line = "$sha  $f\n"; // los dos zip son el mismo archivo
+    $escribe("$f.sha256", file_put_contents("$out/$f.sha256", $line) === strlen($line));
+}
 
 echo "Versión $version firmada (" . count($list) . " archivos, " . round(filesize($zipPath) / 1048576, 2) . " MB)\n";
 foreach (glob("$out/*") as $f) printf("  %-40s %s\n", basename($f), filesize($f));
 echo "sha256: $sha\nSube a la release v$version: los 5 archivos de " . basename($out) . "/ y deploy/instalar-vps.sh. No se ha subido nada.\n";
+
+/**
+ * UW_FIRMAR_POR_GATEWAY: dirección y token del gateway, comprobados SIN red. El token (de GW_BOVEDA_TOKEN_FILE, solo de este
+ * usuario y con la forma de un token del gateway: así una ruta equivocada nunca manda un PEM) solo sale en la cabecera
+ * Authorization; nunca en argv, mensajes ni archivos.
+ */
+function uw_gateway_config(callable $fail): array
+{
+    $no = 'No se ha firmado nada.';
+    $base = trim((string) (getenv('GW_BOVEDA_URL') ?: 'https://api.bionicadri.com'));
+    $u = parse_url($base);
+    $host = is_array($u) ? strtolower(trim((string) ($u['host'] ?? ''), '[]')) : '';
+    $scheme = is_array($u) ? strtolower((string) ($u['scheme'] ?? '')) : '';
+    $loop = $host === 'localhost' || $host === '::1' || (filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) && str_starts_with($host, '127.'));
+    if ($host === '' || !($scheme === 'https' || ($scheme === 'http' && $loop))) $fail("la dirección del gateway debe ser https:// (http solo en esta máquina): «{$scheme}://{$host}». $no");
+    if (isset($u['user']) || isset($u['pass']) || isset($u['query']) || isset($u['fragment']) || trim((string) ($u['path'] ?? ''), '/') !== '') {
+        $fail("la dirección del gateway va sin usuario, ruta, consulta ni fragmento (p. ej. https://api.bionicadri.com). $no");
+    }
+    $url = $scheme . '://' . (str_contains($host, ':') ? "[$host]" : $host) . (isset($u['port']) ? ':' . (int) $u['port'] : '') . '/boveda/firmar';
+    $file = (string) (getenv('GW_BOVEDA_TOKEN_FILE') ?: '/root/.config/adri-boveda/agente-adri.token');
+    $st = @lstat($file);
+    if ($st === false) $fail("no encuentro el fichero del token de la bóveda ($file): defínelo con GW_BOVEDA_TOKEN_FILE. $no");
+    if (($st['mode'] & 0170000) !== 0100000) $fail("el token de la bóveda ($file) tiene que ser un fichero normal (no un enlace). $no");
+    $mine = !function_exists('posix_geteuid') || $st['uid'] === posix_geteuid();
+    if (!$mine || ($st['mode'] & 0077) !== 0) $fail("el fichero del token de la bóveda ($file) debe ser solo de este usuario (chmod 600). $no");
+    if ($st['size'] > 1024) $fail("el fichero $file no parece un token de la bóveda. $no");
+    $token = trim((string) @file_get_contents($file));
+    if (!preg_match('/^[A-Za-z0-9_-]{43}$/D', $token)) $fail("el fichero $file no tiene un token de la bóveda (43 caracteres). $no");
+    return ['url' => $url, 'token' => $token, 'host' => $host];
+}
+
+/** Un POST al gateway (sin reintentos, sin proxies del entorno ni redirecciones): [HTTP o 0 si no contestó, cuerpo, errno de curl]. */
+function uw_gateway_post(array $cfg, string $body, callable $fail): array
+{
+    $resp = '';
+    $big = false;
+    $ch = curl_init($cfg['url']);
+    curl_setopt_array($ch, [
+        CURLOPT_POST => true,
+        CURLOPT_POSTFIELDS => $body,
+        CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $cfg['token'], 'Content-Type: application/json', 'Accept: application/json', 'Expect:'],
+        CURLOPT_FOLLOWLOCATION => false,
+        CURLOPT_PROXY => '',
+        CURLOPT_NOPROXY => '*',
+        CURLOPT_PROTOCOLS => CURLPROTO_HTTPS | CURLPROTO_HTTP,
+        CURLOPT_SSL_VERIFYPEER => true,
+        CURLOPT_SSL_VERIFYHOST => 2,
+        CURLOPT_CONNECTTIMEOUT => 10,
+        CURLOPT_TIMEOUT => 30,
+        CURLOPT_WRITEFUNCTION => function ($h, string $chunk) use (&$resp, &$big): int {
+            if (strlen($resp) + strlen($chunk) > 512 * 1024) { $big = true; return 0; }
+            $resp .= $chunk;
+            return strlen($chunk);
+        },
+    ]);
+    $done = curl_exec($ch);
+    $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    $errno = curl_errno($ch);
+    unset($ch);
+    if ($big) $fail('la respuesta del gateway es demasiado grande. No se ha escrito nada.');
+    return [$done === false ? 0 : $status, $resp, $errno];
+}
+
+/** [id, enlace, hora de caducidad] de un 202, con la forma comprobada (el enlace se enseña en la terminal), o null. */
+function uw_gateway_wait_info(string $resp, string $base): ?array
+{
+    $j = json_decode($resp, true);
+    $id = is_array($j) ? ($j['id'] ?? null) : null;
+    $url = is_array($j) ? ($j['url'] ?? null) : null;
+    $cad = is_array($j) && is_string($j['caduca'] ?? null) ? strtotime($j['caduca']) : false;
+    if (!is_string($id) || !preg_match('/^[A-Za-z0-9_-]{43}$/D', $id) || !is_string($url) || $cad === false) return null;
+    $schemes = str_starts_with($base, 'http://') ? 'https?' : 'https';
+    if (!preg_match('#^' . $schemes . '://[A-Za-z0-9.\-\[\]:]+/llaves/s/' . $id . '$#D', $url)) return null;
+    return [$id, $url, $cad];
+}
+
+/** Los datos que se firman, con las mismas palabras que la página de aprobación del gateway (para cotejarlos a ojo). */
+function uw_gateway_fields(array $d): string
+{
+    $n = substr(hash('sha256', $d['changelog']), 0, 12);
+    $lines = ["Versión: {$d['version']}", "Fichero: {$d['file']}", 'Huella del fichero: ' . substr($d['sha256'], 0, 12) . " (sha256 entero: {$d['sha256']})",
+        "Tamaño: {$d['size']} bytes", "PHP mínimo: {$d['min_php']}", "Esquema de datos: {$d['schema']}",
+        $d['changelog'] === '' ? "Notas: ninguna (huella $n)" : "Notas: huella $n, " . mb_strlen($d['changelog']) . ' caracteres'];
+    return '    ' . implode("\n    ", $lines) . "\n";
+}
+
+/**
+ * El toque de la llave (solo versiones nuevas): enseña el enlace y repite la MISMA petición hasta que el gateway firme, la
+ * rechace o caduque, con un máximo algo mayor que la vida de la solicitud (5 min). Mientras espera, un corte de red o un
+ * 502/503/504 (el gateway reiniciándose) no la pierde. Devuelve [HTTP, cuerpo, errno] de la respuesta que no es esperar.
+ * UW_FIRMA_INTERVALO_MS y UW_FIRMA_ESPERA_S solo acortan la espera (para las pruebas).
+ */
+function uw_gateway_touch(array $cfg, string $body, array $datos, string $resp, callable $fail): array
+{
+    $mal = 'la respuesta del gateway (202) no tiene la forma esperada (id, url, caduca). No se ha firmado nada.';
+    $info = uw_gateway_wait_info($resp, $cfg['url']) ?? $fail($mal);
+    $limit = fn(string $name, int $max): int => ctype_digit((string) getenv($name)) ? max(1, min($max, (int) getenv($name))) : $max;
+    $pause = $limit('UW_FIRMA_INTERVALO_MS', 3000);
+    $end = microtime(true) + $limit('UW_FIRMA_ESPERA_S', 330);
+    fwrite(STDERR, "Falta tocar la llave para firmar Universal Web {$datos['version']}.\n  Abre: {$info[1]}\n  Apruébalo antes de las " . date('H:i T', $info[2])
+        . " solo si la página enseña esto mismo:\n" . uw_gateway_fields($datos) . "  Esperando…\n");
+    while (microtime(true) < $end) {
+        usleep($pause * 1000);
+        [$status, $resp, $errno] = uw_gateway_post($cfg, $body, $fail);
+        if (in_array($status, [0, 502, 503, 504], true)) continue;
+        if ($status !== 202) return [$status, $resp, $errno];
+        $now = uw_gateway_wait_info($resp, $cfg['url']) ?? $fail($mal);
+        if ($now[0] !== $info[0]) $fail('la solicitud de firma que se enseñó ya no vale y el gateway ha abierto otra: vuelve a lanzar la orden para ver su enlace. No se ha firmado nada.');
+    }
+    $fail('Nadie ha tocado la llave a tiempo (o el gateway no responde). No se ha firmado nada: vuelve a lanzar la orden.');
+}
+
+/**
+ * Pide la firma de uw_version a POST /boveda/firmar (y espera el toque de la llave si la versión es nueva) y
+ * devuelve [JSON firmado, firma, nota]. Antes de devolver nada comprueba la firma con UPDATE_PUBLIC_KEY y que el JSON es
+ * exactamente el de esta versión (format y name los pone el gateway; solo released_at puede ser otro: el de la primera
+ * firma de esta misma versión con este mismo zip).
+ */
+function uw_gateway_sign(array $cfg, array $datos, string $pubRaw, callable $fail): array
+{
+    $no = 'No se ha escrito nada.';
+    $body = json_encode(['tipo' => 'uw_version', 'datos' => $datos], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    if ($body === false) $fail('no puedo preparar la petición de firma (¿CHANGELOG con texto que no es UTF-8?). No se ha firmado nada.');
+    if (strlen($body) > 128 * 1024) $fail('la petición de firma pasa de 128 KiB (el gateway no la acepta). No se ha firmado nada.');
+    [$status, $resp, $errno] = uw_gateway_post($cfg, $body, $fail);
+    if ($status === 202) [$status, $resp, $errno] = uw_gateway_touch($cfg, $body, $datos, $resp, $fail);
+    if ($status === 0) $fail("no se pudo hablar con el gateway ({$cfg['host']}: error de curl $errno). No se ha firmado nada.");
+    if ($status !== 200) {
+        $j = json_decode($resp, true);
+        $clean = fn($s, int $n): string => mb_substr((string) (preg_replace('/[\x{00}-\x{1f}\x{7f}-\x{9f}]/u', ' ', str_replace($cfg['token'], '[token]', is_string($s) ? $s : '')) ?? ''), 0, $n);
+        $frase = is_array($j) ? $clean($j['frase'] ?? '', 400) : '';
+        $error = is_array($j) ? $clean($j['error'] ?? '', 60) : '';
+        $dice = $frase !== '' ? " El gateway dice: «{$frase}»" : ' No se ha firmado nada.';
+        if ($status === 401) $fail('el gateway no acepta el token de la bóveda (¿dado de baja o fichero equivocado?). No se ha firmado nada.');
+        // Solo estos códigos del gateway significan «no hay ventana con la clave» (docs/BOVEDA.md §6, boveda_ventana.usar);
+        // cualquier otro 403 (varios_secretos, consumidor_revocado…) se cuenta con su código y su frase.
+        if ($status === 403 && in_array($error, ['ventana_cerrada', 'no_elegido'], true)) $fail("la bóveda del gateway no tiene ninguna ventana abierta con la clave de firma de Universal Web: pide a Liviu que abra una.$dice");
+        if ($status === 409 && $error === 'firma_rechazada') $fail("la firma no se autorizó con la llave.$dice");
+        if ($status === 410) $fail("la solicitud de firma caducó sin que nadie tocara la llave a tiempo.$dice");
+        if ($status >= 300 && $status < 400) $fail("el gateway respondió con una redirección (HTTP $status): no se sigue. No se ha firmado nada.");
+        $fail("el gateway no firmó (HTTP $status" . ($error !== '' ? ", $error" : '') . ").$dice");
+    }
+    $j = json_decode($resp, true);
+    $msg = is_array($j) && is_string($j['mensaje_b64'] ?? null) ? base64_decode($j['mensaje_b64'], true) : false;
+    $sig = is_array($j) && is_string($j['firma_b64'] ?? null) ? base64_decode($j['firma_b64'], true) : false;
+    if ($msg === false || $msg === '' || $sig === false || strlen($sig) !== SODIUM_CRYPTO_SIGN_BYTES) $fail("la respuesta del gateway no tiene la forma esperada (mensaje_b64, firma_b64). $no");
+    if (!sodium_crypto_sign_verify_detached($sig, $msg, $pubRaw)) $fail("la firma que devolvió el gateway NO verifica con UPDATE_PUBLIC_KEY de app/update.php. $no");
+    $m = json_decode($msg, true);
+    $expected = ['format' => 1, 'name' => 'universal-web'] + $datos;
+    $same = is_array($m) && array_keys($m) === array_keys($expected);
+    if ($same && is_string($m['changelog']) && $m['changelog'] !== $datos['changelog'] && array_diff_key($m, ['changelog' => 1, 'released_at' => 1]) === array_diff_key($expected, ['changelog' => 1, 'released_at' => 1])) {
+        $h = fn(string $s): string => substr(hash('sha256', $s), 0, 12);
+        $fail("la versión {$datos['version']} ya se firmó con otras notas (huella {$h($m['changelog'])}; las de tu CHANGELOG.md: {$h($datos['changelog'])}). Esa firma no se cambia: si no la pediste tú, avisa a quien tiene la llave; para publicar tus notas, sube el número de versión. $no");
+    }
+    foreach (array_keys($expected) as $k) if ($same && $k !== 'released_at' && $m[$k] !== $expected[$k]) $same = false;
+    if (!$same || !is_string($m['released_at']) || !preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+00:00$/D', $m['released_at'])) {
+        $fail("el gateway firmó un mensaje distinto del que tocaba (versión {$datos['version']}). $no");
+    }
+    $nota = $m['released_at'] !== $datos['released_at']
+        ? "la versión {$datos['version']} ya estaba firmada en la bóveda con este mismo zip: se usa la firma original (released_at {$m['released_at']})."
+        : '';
+    return [$msg, $sig, $nota];
+}
