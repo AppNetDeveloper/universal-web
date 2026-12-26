@@ -245,5 +245,14 @@ mkdir("$T/local2/universal-web.zip", 0700, true);
 [$rc, $o, $e] = $release("$T/local2", ['UW_FIRMAR_POR_GATEWAY' => ''], '--key=' . escapeshellarg($keyFile));
 ok('clave local y no se puede escribir: error, sin prometer la misma firma', $rc === 1 && str_contains($e, 'no se pudo escribir') && !str_contains($e, 'será la misma'), "rc=$rc $o$e");
 
+// ---------------------------------------------------------------- el paquete no depende de la máquina
+$reset();
+$shas = [];
+foreach (['UTC', 'Europe/Madrid', 'Pacific/Auckland'] as $i => $tz) {
+    [$rc, $o, $e] = $release("$T/tz$i", $gwEnv + ['TZ' => $tz]);
+    $shas[] = (string) @hash_file('sha256', "$T/tz$i/universal-web-$version.zip");
+}
+ok('mismo código, otra zona horaria: la misma huella', count(array_unique($shas)) === 1 && strlen($shas[0]) === 64, implode(' ', $shas));
+ok('el token por defecto es el de la bóveda de esta casa', str_contains((string) file_get_contents("$src/bin/release"), "?: '/root/.config/boveda/agente-adri.token'"));
 echo $fails ? "\n$fails fallos\n" : "\nTodo bien\n";
 exit($fails ? 1 : 0);

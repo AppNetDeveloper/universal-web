@@ -19,7 +19,7 @@ declare(strict_types=1);
 // Firmar en la bóveda del gateway (la clave privada no está en esta máquina; hace falta una ventana abierta):
 //   UW_FIRMAR_POR_GATEWAY=1 php bin/release [--out=dist] [--src=.]
 // Manda a POST <GW_BOVEDA_URL>/boveda/firmar (por defecto https://api.bionicadri.com) los datos de la versión con el token
-// de consumidor de GW_BOVEDA_TOKEN_FILE (por defecto /root/.config/adri-boveda/agente-adri.token, permisos 600). El gateway
+// de consumidor de GW_BOVEDA_TOKEN_FILE (por defecto /root/.config/boveda/agente-adri.token, permisos 600). El gateway
 // arma el JSON (antepone format y name) y lo firma; aquí se comprueba con UPDATE_PUBLIC_KEY y que es nuestra versión antes
 // de escribir nada. Una versión NUEVA pide además un toque de la llave física: el gateway contesta 202 con un enlace, aquí
 // se enseña y se espera (5 min y medio como mucho) repitiendo la misma petición. Si la versión ya estaba firmada con el
@@ -32,6 +32,9 @@ foreach (array_slice($argv, 1) as $a) if (preg_match('/^--([\w-]+)(?:=(.*))?$/s'
 $fail = function (string $msg): never { fwrite(STDERR, "Error: $msg\n"); exit(1); };
 foreach (['sodium_crypto_sign_detached', 'hash_file'] as $f) if (!function_exists($f)) $fail("este PHP no tiene $f");
 if (!class_exists('ZipArchive')) $fail('este PHP no tiene la extensión zip');
+// El zip guarda la fecha de cada archivo en la hora LOCAL del proceso: sin fijarla, el mismo código da otra huella en una
+// máquina con otra zona horaria (y la bóveda rechaza volver a firmar esa versión con un zip distinto)
+putenv('TZ=UTC');
 
 $src = realpath((string) ($o['src'] ?? dirname(__DIR__))) ?: $fail('carpeta --src no válida');
 $out = (string) ($o['out'] ?? "$src/dist");
@@ -181,7 +184,7 @@ function uw_gateway_config(callable $fail): array
         $fail("la dirección del gateway va sin usuario, ruta, consulta ni fragmento (p. ej. https://api.bionicadri.com). $no");
     }
     $url = $scheme . '://' . (str_contains($host, ':') ? "[$host]" : $host) . (isset($u['port']) ? ':' . (int) $u['port'] : '') . '/boveda/firmar';
-    $file = (string) (getenv('GW_BOVEDA_TOKEN_FILE') ?: '/root/.config/adri-boveda/agente-adri.token');
+    $file = (string) (getenv('GW_BOVEDA_TOKEN_FILE') ?: '/root/.config/boveda/agente-adri.token');
     $st = @lstat($file);
     if ($st === false) $fail("no encuentro el fichero del token de la bóveda ($file): defínelo con GW_BOVEDA_TOKEN_FILE. $no");
     if (($st['mode'] & 0170000) !== 0100000) $fail("el token de la bóveda ($file) tiene que ser un fichero normal (no un enlace). $no");
