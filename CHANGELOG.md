@@ -2,6 +2,10 @@
 
 ## [Sin publicar]
 
+## [0.5.10] — 2026-12
+
+Incluye también el arreglo de la 0.5.9 (páginas guardadas con una versión anterior).
+
 ### Errores: se apunta el archivo que falló de verdad y las cuentas dicen de qué son
 - Con fotos adaptadas al móvil, el aviso de «no carga» guardaba la foto original aunque la que fallara fuera la versión
   pequeña. Ahora guarda la que falló (cada versión, en su fila) y la original queda en el detalle.
