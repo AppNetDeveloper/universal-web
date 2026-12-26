@@ -15,6 +15,8 @@ const grande = 'https://w.test/media/1/a.webp', pequena = 'https://w.test/media/
 const casos = [
   ['foto con srcset: la que falló es la pequeña', avisa({ tagName: 'IMG', src: grande, currentSrc: pequena }).source, pequena],
   ['y el detalle conserva la original', avisa({ tagName: 'IMG', src: grande, currentSrc: pequena }).detail, 'src: ' + grande],
+  ['foto solo con srcset (sin src): es un archivo, no un error de JavaScript', avisa({ tagName: 'IMG', src: '', currentSrc: pequena }).kind, 'resource'],
+  ['  y apunta la que falló, sin detalle', JSON.stringify([avisa({ tagName: 'IMG', src: '', currentSrc: pequena }).source, avisa({ tagName: 'IMG', src: '', currentSrc: pequena }).detail]), JSON.stringify([pequena, ''])],
   ['foto sin srcset', avisa({ tagName: 'IMG', src: grande, currentSrc: grande }).source, grande],
   ['sin detalle si son la misma', avisa({ tagName: 'IMG', src: grande, currentSrc: grande }).detail, ''],
   ['script (no tiene currentSrc)', avisa({ tagName: 'SCRIPT', src: 'https://w.test/x.js' }).source, 'https://w.test/x.js'],

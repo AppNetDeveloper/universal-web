@@ -94,7 +94,7 @@ function errors_beacon_js(): string
   window.addEventListener('error', function (ev) {
     var t = ev.target;
     // Con srcset, el archivo que falló es currentSrc (la versión pequeña), no src: es el que hay que mirar.
-    if (t && t !== window && (t.src || t.href)) send('resource', (t.tagName || 'archivo').toLowerCase() + ' no carga', t.currentSrc || t.src || t.href, t.currentSrc && t.src && t.currentSrc !== t.src ? 'src: ' + t.src : '');
+    if (t && t !== window && (t.currentSrc || t.src || t.href)) send('resource', (t.tagName || 'archivo').toLowerCase() + ' no carga', t.currentSrc || t.src || t.href, t.currentSrc && t.src && t.currentSrc !== t.src ? 'src: ' + t.src : '');
     else send('js', ev.message || 'Error', (ev.filename || '') + (ev.lineno ? ':' + ev.lineno : ''), ev.error && ev.error.stack);
   }, true);
   window.addEventListener('unhandledrejection', function (ev) { var r = ev.reason || {}; send('js', 'Promesa rechazada: ' + (r.message || r), '', r.stack); });
